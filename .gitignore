@@ -1,0 +1,7 @@
+.kiro/
+.qoder/
+NVIDIA Corporation/
+*.exe
+*.test
+*.out
+data/
