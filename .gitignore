@@ -1,7 +1,14 @@
 .kiro/
 .qoder/
+.env
 NVIDIA Corporation/
 *.exe
 *.test
 *.out
+*.log
 data/
+backend/data/
+frontend/build/
+frontend/.dart_tool/
+.dart_tool/
+model-surge-proxy-backend

@@ -1,0 +1,171 @@
+# ModelSurge Proxy 管理 API
+
+默认管理地址为 `http://127.0.0.1:12354`。除 `/healthz` 外，所有路由都要求：
+
+```http
+Authorization: Bearer <MSP_ADMIN_KEY>
+```
+
+`Bearer` 前缀大小写不敏感。请求与响应均为 UTF-8 JSON；写请求体最大 1MB，未知字段、非法 JSON 和多个 JSON 值均返回 400。订阅完整 URL、节点凭据、出口密码和管理密钥不会出现在普通视图或日志中。
+
+## 配置
+
+| 环境变量 | 必填 | 默认值 |
+|---|---:|---|
+| `MSP_PG_DSN` | 是 | 无 |
+| `MSP_ADMIN_KEY` | 是 | 无 |
+| `MSP_LISTEN` | 否 | `:12354` |
+| `MSP_DATA_DIR` | 否 | `/var/lib/msp` |
+| `MSP_EGRESS_BIND` | 否 | `0.0.0.0`（必须为 IP） |
+| `MSP_EGRESS_PORT_MIN` / `MAX` | 否 | `17890` / `17999` |
+| `MSP_TEST_URL` | 否 | `https://www.gstatic.com/generate_204` |
+
+收到 SIGINT/SIGTERM 后立即停止调度新的订阅同步，管理 HTTP 服务停止接收新请求，并在总计 10 秒的退出宽限内等待进行中的管理请求与同步结束，随后关闭出口监听、内核和数据库连接。
+
+## 健康与内核
+
+### `GET /healthz`
+
+无需鉴权。内核 `ready` 时返回 200；`disabled`、`starting` 或 `error` 返回 503。没有启用出口时 `disabled` 是正常状态。
+
+```json
+{"state":"ready","version":"1.19.34","started_at":"2026-12-10T12:00:00Z","egress_count":2,"listening_count":2}
+```
+
+### `GET /admin/kernel/status`
+
+返回同一状态结构；`last_error` 已脱敏。
+
+## 订阅
+
+订阅字段：`name`（唯一，最多 64 字符）、`url`（HTTP/HTTPS）、`auto_update`、`interval_minutes`（30–10080，创建时 0 表示 1440）。创建会立即拉取；即使拉取失败，记录也保留并带 `last_error`。拉取直连、不使用环境代理，30 秒超时、10MB 上限，UA 为 `mihomo/1.19.34`。支持 Clash YAML、Base64（标准/URL 安全，可有或无填充）URI 列表和明文 URI 列表。
+
+| 方法 | 路径 | 成功响应 |
+|---|---|---|
+| GET | `/admin/subscriptions` | 200 `{"subscriptions":[...]}` |
+| POST | `/admin/subscriptions` | 201 `{"subscription":{...}}` |
+| GET | `/admin/subscriptions/{id}` | 200 `{"subscription":{...}}` |
+| PUT | `/admin/subscriptions/{id}` | 200；`url: null` 或省略保留原 URL |
+| DELETE | `/admin/subscriptions/{id}` | 204；仍被出口引用时 409 `in_use` |
+| POST | `/admin/subscriptions/{id}/refresh` | 200；立即刷新 |
+
+创建/更新示例：
+
+```json
+{"name":"primary","url":"https://subscriptions.example/path?token=secret","auto_update":true,"interval_minutes":1440}
+```
+
+视图只含 `has_url` 与 `url_host`，不含 `url`：
+
+```json
+{"subscription":{"id":"sub_0123456789abcdef","name":"primary","has_url":true,"url_host":"subscriptions.example","auto_update":true,"interval_minutes":1440,"node_count":3,"created_at":"2026-12-10T12:00:00Z","updated_at":"2026-12-10T12:00:00Z"}}
+```
+
+刷新失败保留上一次成功的 provider 文件和节点列表。删除时的 `refs` 是引用它的出口名称列表。
+
+## 节点
+
+### `GET /admin/subscriptions/{id}/nodes?q=hk&type=ss`
+
+`q` 为不区分大小写的名称子串，`type` 为不区分大小写的精确类型。返回：
+
+```json
+{"nodes":[{"name":"香港 01","type":"ss","alive":true,"latency_ms":85,"timeout":false,"added":true,"egress_id":"egr_0123456789abcdef","egress_ids":["egr_0123456789abcdef"]}]}
+```
+
+### `POST /admin/subscriptions/{id}/delay`
+
+```json
+{"names":["香港 01","香港 02"]}
+```
+
+空 `names` 测全部节点。最多 16 个并发，单节点 5 秒超时。结果为按节点名索引的映射：
+
+```json
+{"results":{"香港 01":{"latency_ms":85,"timeout":false},"香港 02":{"timeout":true,"error":"probe timeout"}}}
+```
+
+最近结果仅缓存于内存；刷新订阅会清除已消失节点的结果。
+
+## 出口
+
+出口字段：`name`（唯一）、`subscription_id`、`node_name`、`username`、`password`、`enabled`。用户名和密码均为 8–128 个 URL 安全字符（`A-Z a-z 0-9 . _ ~ -`）。创建时两者都省略会生成 `msp_<8hex>` 用户名和 32 字节随机数的 base64url 密码。监听端口在配置区间内事务性分配最小空闲端口，不可修改。同一节点可建立多个出口。
+
+| 方法 | 路径 | 成功响应 |
+|---|---|---|
+| GET | `/admin/egresses` | 200 `{"egresses":[...]}` |
+| POST | `/admin/egresses` | 201 `{"egress":{...}}` |
+| GET | `/admin/egresses/{id}` | 200 `{"egress":{...}}` |
+| PUT | `/admin/egresses/{id}` | 200；`password: null` 或省略保留原密码 |
+| DELETE | `/admin/egresses/{id}` | 204 |
+| POST | `/admin/egresses/{id}/test` | 200，HTTP 与 socks5h 分别探测 |
+| GET | `/admin/egresses/{id}/endpoint?reveal=true` | 200，显式揭示凭据 |
+
+创建示例：
+
+```json
+{"name":"upstream-a","subscription_id":"sub_0123456789abcdef","node_name":"香港 01","enabled":true}
+```
+
+普通视图不含 `password`，只有 `has_password`。`status` 为 `disabled`、`kernel_unavailable`、`node_missing`、`untested`、`test_failed` 或 `ready`。仅切换节点不会重建监听；凭据修改和停用会立即全量应用，使旧凭据或端口失效。每个入站都强制认证并只路由到所选节点，兜底规则为 `MATCH,REJECT`，不会直连。
+
+测试响应：
+
+```json
+{"at":"2026-12-10T12:01:00Z","http":{"ok":true,"latency_ms":90},"socks5":{"ok":false,"latency_ms":5000,"error":"probe timeout"}}
+```
+
+接入地址：
+
+```json
+{"http_url":"http://msp_01234567:********@proxy.example:17890","socks5_url":"socks5h://msp_01234567:********@proxy.example:17890"}
+```
+
+只有 `reveal=true` 会返回真实密码。`advertise_host` 为空时使用 `127.0.0.1`；供其他机器或容器使用前应设置该值。
+
+## 日志
+
+### `GET /admin/logs?after=0&level=warn&source=kernel&limit=200`
+
+- `after`：只返回更大 `seq`；兼容旧参数名 `since`。
+- `level`：`info` / `warn` / `error`，省略表示全部。
+- `source`：通常为 `server`、`kernel`、`http`、`subscription`。
+- `limit`：1–1000，默认 200。
+- `next`：本页最后一条的游标；空页保留传入游标。
+
+```json
+{"entries":[{"seq":8,"at":"2026-12-10T12:02:00Z","level":"warn","source":"kernel","msg":"provider reload failed"}],"next":8}
+```
+
+日志容量为 2000 条，重启即清空，写入前统一脱敏。`/healthz` 和 `/admin/logs` 自身不写请求日志。
+
+## 设置
+
+### `GET /admin/settings`
+
+```json
+{"advertise_host":"proxy.example","test_url":"https://www.gstatic.com/generate_204"}
+```
+
+### `PUT /admin/settings`
+
+接受相同字段。`advertise_host` 是不带 scheme、端口或路径的主机名/IP；`test_url` 必须为绝对 HTTP/HTTPS URL。
+
+## 错误
+
+```json
+{"error":{"code":"in_use","message":"subscription is in use","status":409,"refs":["upstream-a"]}}
+```
+
+| code | HTTP | 含义 |
+|---|---:|---|
+| `unauthorized` | 401 | 管理密钥缺失或错误 |
+| `not_found` | 404 | 资源或路由不存在 |
+| `already_exists` | 409 | 名称或端口冲突 |
+| `in_use` | 409 | 订阅仍被出口引用 |
+| `invalid_json` | 400 | 非法、超限、含未知字段的 JSON |
+| `invalid_request` | 400 | 字段非法、节点不存在或端口耗尽 |
+| `invalid_config` | 400 | 内核候选配置无效，旧配置继续运行 |
+| `subscription_fetch_failed` | 502 | 拉取失败；订阅记录仍保留 |
+| `kernel_unavailable` | 503 | 内核未就绪或应用失败 |
+| `storage_error` | 500 | 存储错误；非领域内部错误统一为 `internal error` |

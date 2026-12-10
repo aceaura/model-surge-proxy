@@ -1,0 +1,74 @@
+# Paths are slash-separated, relative to the Mihomo repository root.
+# A directory path prunes its complete subtree. # starts the reason.
+main.go # proxy embeds packages and must not import Mihomo's executable entry point
+go.mod # dependencies are merged into backend/go.mod; UPSTREAM.go.mod is the read-only snapshot
+go.sum # checksums are regenerated for the fused proxy module
+android_tz.go # Android-only time zone support
+.github # upstream CI and issue metadata are not runtime source
+docs # upstream documentation is not part of the fused runtime
+docker # proxy has its own container build
+test # upstream integration harness is replaced by proxy integration tests
+Dockerfile # proxy has its own container build
+Makefile # upstream executable build is unused
+README.md # proxy documents provenance in kernel/UPSTREAM.md
+Meta.png # upstream branding is unused
+check_amd64.sh # upstream release helper is unused
+flake.lock # Nix packaging is unused
+flake.nix # Nix packaging is unused
+.golangci.yaml # upstream lint configuration is unused
+.gitignore # proxy repository owns ignore rules
+hub/route # external REST controller is replaced by proxy admin API
+hub/hub.go # controller registration imports hub/route
+rules # all complex routing rules and rule providers are forbidden; config retains only a local MATCH,REJECT implementation
+listener/tun # legacy TUN inbound is forbidden
+listener/sing_tun # TUN and gVisor stack are forbidden
+listener/redir # transparent redirect inbound is forbidden
+listener/tproxy # transparent proxy inbound and iptables integration are forbidden
+listener/tunnel # generic port tunnel inbound is forbidden
+listener/shadowsocks # only mixed, HTTP and SOCKS inbound listeners are retained
+listener/sing_vmess # only mixed, HTTP and SOCKS inbound listeners are retained
+listener/sing_vless # only mixed, HTTP and SOCKS inbound listeners are retained
+listener/sing_shadowsocks # only mixed, HTTP and SOCKS inbound listeners are retained
+listener/sing_hysteria2 # only mixed, HTTP and SOCKS inbound listeners are retained
+listener/hysteria2_realm # only mixed, HTTP and SOCKS inbound listeners are retained
+listener/anytls # only mixed, HTTP and SOCKS inbound listeners are retained
+listener/jls # only mixed, HTTP and SOCKS inbound listeners are retained
+listener/mieru # only mixed, HTTP and SOCKS inbound listeners are retained
+listener/shadowquic # only mixed, HTTP and SOCKS inbound listeners are retained
+listener/shadowtls # only mixed, HTTP and SOCKS inbound listeners are retained
+listener/snell # only mixed, HTTP and SOCKS inbound listeners are retained
+listener/sudoku # only mixed, HTTP and SOCKS inbound listeners are retained
+listener/tlsmirror # only mixed, HTTP and SOCKS inbound listeners are retained
+listener/trojan # only mixed, HTTP and SOCKS inbound listeners are retained
+listener/trusttunnel # only mixed, HTTP and SOCKS inbound listeners are retained
+listener/tuic # only mixed, HTTP and SOCKS inbound listeners are retained
+listener/inbound/redir.go # parser for pruned redir inbound
+listener/inbound/tproxy.go # parser for pruned tproxy inbound
+listener/inbound/tun.go # parser for pruned TUN inbound
+listener/inbound/tunnel.go # parser for pruned tunnel inbound
+listener/inbound/anytls.go # parser for unused named inbound
+listener/inbound/hysteria2.go # parser for unused named inbound
+listener/inbound/hysteria2_realm.go # parser for unused named inbound
+listener/inbound/jls.go # parser for unused named inbound
+listener/inbound/kcptun.go # parser for unused named inbound
+listener/inbound/mekya.go # parser for unused named inbound
+listener/inbound/mieru.go # parser for unused named inbound
+listener/inbound/restls.go # parser for unused named inbound
+listener/inbound/shadowquic.go # parser for unused named inbound
+listener/inbound/shadowsocks.go # parser for unused named inbound
+listener/inbound/shadowtls.go # parser for unused named inbound
+listener/inbound/snell.go # parser for unused named inbound
+listener/inbound/sudoku.go # parser for unused named inbound
+listener/inbound/tlsmirror.go # parser for unused named inbound
+listener/inbound/trojan.go # parser for unused named inbound
+listener/inbound/trusttunnel.go # parser for unused named inbound
+listener/inbound/tuic.go # parser for unused named inbound
+listener/inbound/vless.go # parser for unused named inbound
+listener/inbound/vmess.go # parser for unused named inbound
+listener/inbound/*_test.go # tests for pruned inbound implementations are not retained
+component/ebpf # eBPF integration is forbidden
+component/process # process rules and platform process lookup are unused
+component/updater # external UI and core self-update are unused
+dns/server.go # built-in DNS server is forbidden; resolver code remains
+**/*_android.go # Android-specific runtime support is unused
+**/*_ios.go # iOS-specific runtime support is unused

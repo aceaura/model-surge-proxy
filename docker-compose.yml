@@ -1,0 +1,32 @@
+services:
+  backend:
+    container_name: model-surge-proxy-backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      MSP_PG_DSN: ${MSP_PG_DSN:?MSP_PG_DSN is required}
+      MSP_ADMIN_KEY: ${MSP_ADMIN_KEY:?MSP_ADMIN_KEY is required}
+      MSP_LISTEN: ":12354"
+      MSP_DATA_DIR: /var/lib/msp
+      MSP_EGRESS_BIND: 0.0.0.0
+      MSP_EGRESS_PORT_MIN: "17890"
+      MSP_EGRESS_PORT_MAX: "17999"
+      MSP_TEST_URL: ${MSP_TEST_URL:-https://www.gstatic.com/generate_204}
+    volumes:
+      - proxy-data:/var/lib/msp
+    ports:
+      - "12354:12354"
+      - "17890-17999:17890-17999"
+    networks:
+      - model-surge
+
+volumes:
+  proxy-data:
+    name: model-surge-proxy-data
+
+networks:
+  model-surge:
+    name: model-surge
+    external: true
