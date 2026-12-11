@@ -44,6 +44,7 @@ void main() {
     await pumpPage(tester, UsagePage(client: client, onOpenSettings: () {}));
 
     expect(find.text('总流量'), findsWidgets);
+    expect(find.text('全部订阅'), findsOneWidget);
     expect(find.text('3.0 KB'), findsWidgets);
     expect(find.text('5'), findsWidgets);
     expect(find.text('所选范围暂无流量数据'), findsOneWidget);
@@ -51,6 +52,39 @@ void main() {
     expect(find.text('按小时'), findsOneWidget);
     expect(requests, contains('/admin/usage/summary'));
     expect(requests, contains('/admin/usage/egresses'));
+  });
+
+  testWidgets('subscription filter cascades and sends subscription param', (
+    tester,
+  ) async {
+    final queries = <String>[];
+    final client = mockClient((request) async {
+      if (request.url.path == '/admin/usage/summary') {
+        queries.add(request.url.query);
+        return jsonResponse(const {});
+      }
+      if (request.url.path == '/admin/usage/trend') {
+        return jsonResponse({'granularity': 'day', 'buckets': []});
+      }
+      if (request.url.path == '/admin/egresses') {
+        return jsonResponse({'egresses': [egressJson()]});
+      }
+      if (request.url.path == '/admin/subscriptions') {
+        return jsonResponse({'subscriptions': [subscriptionJson()]});
+      }
+      return jsonResponse(const {});
+    });
+    await pumpPage(tester, UsagePage(client: client, onOpenSettings: () {}));
+    expect(find.text('全部订阅'), findsOneWidget);
+
+    await tester.tap(find.text('全部订阅'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('主订阅').last);
+    await tester.pumpAndSettle();
+
+    expect(queries.last, contains('subscription=sub_1'));
+    expect(find.text('主订阅'), findsWidgets);
+    expect(find.text('全部出口'), findsOneWidget);
   });
 
   testWidgets('usage range change re-queries with time bounds', (tester) async {

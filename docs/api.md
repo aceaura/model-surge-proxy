@@ -143,7 +143,7 @@ Authorization: Bearer <MSP_ADMIN_KEY>
 
 按出口统计代理流量。内核在连接读写路径按入站名（即出口 ID）累计上下行字节与连接数，采样器每 30 秒将差量 UPSERT 到 `egress_usage_buckets` 分钟桶表，进程退出时最终落库。已删除出口的历史数据保留，`name` 为空。
 
-三个路由共享查询参数：`start` / `end`（RFC3339，省略表示该侧不限；趋势仅在两者齐备时补零空桶）、`egress`（出口 ID 过滤，仅 summary 与 trend）。
+三个路由共享查询参数：`start` / `end`（RFC3339，省略表示该侧不限；趋势仅在两者齐备时补零空桶）、`egress`（出口 ID 过滤，仅 summary 与 trend）、`subscription`（订阅 ID 过滤，限定该订阅当前名下的出口；已删除出口的历史仅出现在未过滤视图）。
 
 ### `GET /admin/usage/summary`
 

@@ -29,6 +29,7 @@ func usageFilter(r *http.Request) (usage.Filter, error) {
 		}
 	}
 	f.Egress = q.Get("egress")
+	f.Subscription = q.Get("subscription")
 	return f, nil
 }
 

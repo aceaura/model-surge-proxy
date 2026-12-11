@@ -96,6 +96,61 @@ func TestTrendZeroFillsAndRollsUp(t *testing.T) {
 	}
 }
 
+func TestSubscriptionFilterScopesAllQueries(t *testing.T) {
+	repo, ctx := setupRepo(t)
+	for _, sub := range []struct{ id, name string }{{"sub_1", "One"}, {"sub_2", "Two"}} {
+		if _, err := repo.pool.Exec(ctx, `INSERT INTO subscriptions (id,name,url) VALUES ($1,$2,'http://example.com/sub')`, sub.id, sub.name); err != nil {
+			t.Fatalf("seed subscription: %v", err)
+		}
+	}
+	for _, e := range []struct {
+		id, sub, name string
+		port          int
+	}{
+		{"egr_one", "sub_1", "One", 18091}, {"egr_two", "sub_2", "Two", 18092},
+	} {
+		if _, err := repo.pool.Exec(ctx, `INSERT INTO egresses
+			(id,name,subscription_id,node_name,listen_port,username,password) VALUES
+			($1,$2,$3,'node-a',$4,'u','p')`, e.id, e.name, e.sub, e.port); err != nil {
+			t.Fatalf("seed egress: %v", err)
+		}
+	}
+	base := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, row := range []struct {
+		id  string
+		up  int64
+	}{{"egr_one", 100}, {"egr_two", 900}} {
+		if _, err := repo.pool.Exec(ctx, `INSERT INTO egress_usage_buckets
+			(egress_id,bucket_start,upload_bytes,download_bytes,connections) VALUES ($1,$2,$3,0,1)`,
+			row.id, base, row.up); err != nil {
+			t.Fatalf("seed usage: %v", err)
+		}
+	}
+
+	filter := Filter{Subscription: "sub_1"}
+	summary, err := repo.Summary(ctx, filter)
+	if err != nil {
+		t.Fatalf("summary: %v", err)
+	}
+	if summary.UploadBytes != 100 || summary.ActiveEgresses != 1 {
+		t.Fatalf("subscription summary must only include its egresses: %#v", summary)
+	}
+	buckets, err := repo.Trend(ctx, filter, "day")
+	if err != nil {
+		t.Fatalf("trend: %v", err)
+	}
+	if len(buckets) != 1 || buckets[0].UploadBytes != 100 {
+		t.Fatalf("subscription trend mismatch: %#v", buckets)
+	}
+	groups, err := repo.ByEgress(ctx, filter)
+	if err != nil {
+		t.Fatalf("by egress: %v", err)
+	}
+	if len(groups) != 1 || groups[0].Key != "egr_one" {
+		t.Fatalf("subscription groups mismatch: %#v", groups)
+	}
+}
+
 func TestByEgressJoinsNamesAndSortsByTotal(t *testing.T) {
 	repo, ctx := setupRepo(t)
 	if _, err := repo.pool.Exec(ctx, `INSERT INTO subscriptions (id,name,url) VALUES ('sub_1','Sub','http://example.com/sub')`); err != nil {

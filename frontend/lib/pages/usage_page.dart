@@ -39,6 +39,7 @@ typedef _UsageData = ({
   List<UsageBucket> buckets,
   List<UsageEgressGroup> groups,
   List<Egress> egresses,
+  List<Subscription> subscriptions,
 });
 
 class _UsagePageState extends State<UsagePage> {
@@ -46,6 +47,7 @@ class _UsagePageState extends State<UsagePage> {
   _UsageData? _lastData;
   String _range = 'today';
   String _egress = '';
+  String _subscription = '';
   String _granularity = 'auto';
   int _refreshSec = 30;
   Timer? _refreshTimer;
@@ -100,23 +102,31 @@ class _UsagePageState extends State<UsagePage> {
     final (start, end) = _bounds();
     final summary = await widget.client.usageSummary(
       egress: _egress,
+      subscription: _subscription,
       start: start,
       end: end,
     );
     final (granularity, buckets) = await widget.client.usageTrend(
       egress: _egress,
+      subscription: _subscription,
       start: start,
       end: end,
       granularity: _granularity == 'auto' ? '' : _granularity,
     );
-    final groups = await widget.client.usageEgresses(start: start, end: end);
+    final groups = await widget.client.usageEgresses(
+      subscription: _subscription,
+      start: start,
+      end: end,
+    );
     final egresses = await widget.client.listEgresses();
+    final subscriptions = await widget.client.listSubscriptions();
     return (
       summary: summary,
       granularity: granularity,
       buckets: buckets,
       groups: groups,
       egresses: egresses,
+      subscriptions: subscriptions,
     );
   }
 
@@ -148,6 +158,13 @@ class _UsagePageState extends State<UsagePage> {
         if (data == null) {
           return const Center(child: CircularProgressIndicator());
         }
+        final scopedEgresses = data.egresses
+            .where(
+              (e) =>
+                  _subscription.isEmpty ||
+                  e.subscriptionId == _subscription,
+            )
+            .toList();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -155,12 +172,38 @@ class _UsagePageState extends State<UsagePage> {
               title: '用量',
               trailing: [
                 FilterSelect(
-                  label: _egressLabel(data.egresses),
+                  key: const ValueKey('usage-subscription-filter'),
+                  label: _subscriptionLabel(data.subscriptions),
+                  items: [
+                    const ('', '全部订阅'),
+                    for (final s in data.subscriptions) (s.id, s.name),
+                  ],
+                  value: data.subscriptions.any((s) => s.id == _subscription)
+                      ? _subscription
+                      : '',
+                  onSelected: (v) {
+                    if (v == _subscription) return;
+                    setState(() {
+                      _subscription = v;
+                      // 级联:出口不属于新订阅时重置出口过滤。
+                      final keep = data.egresses.any(
+                        (e) =>
+                            e.id == _egress &&
+                            (v.isEmpty || e.subscriptionId == v),
+                      );
+                      if (!keep) _egress = '';
+                    });
+                    _reload();
+                  },
+                ),
+                const SizedBox(width: 8),
+                FilterSelect(
+                  label: _egressLabel(scopedEgresses),
                   items: [
                     const ('', '全部出口'),
-                    for (final e in data.egresses) (e.id, e.name),
+                    for (final e in scopedEgresses) (e.id, e.name),
                   ],
-                  value: data.egresses.any((e) => e.id == _egress)
+                  value: scopedEgresses.any((e) => e.id == _egress)
                       ? _egress
                       : '',
                   onSelected: (v) {
@@ -226,6 +269,14 @@ class _UsagePageState extends State<UsagePage> {
       if (e.id == _egress) return e.name;
     }
     return '全部出口';
+  }
+
+  String _subscriptionLabel(List<Subscription> subscriptions) {
+    if (_subscription.isEmpty) return '全部订阅';
+    for (final s in subscriptions) {
+      if (s.id == _subscription) return s.name;
+    }
+    return '全部订阅';
   }
 
   Widget _hero(UsageSummary summary) {

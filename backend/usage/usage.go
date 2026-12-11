@@ -11,10 +11,13 @@ import (
 )
 
 // Filter bounds a usage query. Zero Start/End leave that side unbounded.
+// Subscription restricts to the egresses currently belonging to that
+// subscription; traffic of deleted egresses only matches the unfiltered view.
 type Filter struct {
-	Egress string
-	Start  time.Time
-	End    time.Time
+	Egress       string
+	Subscription string
+	Start        time.Time
+	End          time.Time
 }
 
 type Summary struct {
