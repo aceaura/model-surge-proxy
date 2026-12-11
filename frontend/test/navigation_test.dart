@@ -58,8 +58,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('运行'), findsOneWidget);
-    expect(find.text('网络'), findsOneWidget);
+    expect(find.text('管理'), findsOneWidget);
     expect(find.text('系统'), findsOneWidget);
     expect(find.text('Mihomo 内核'), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-nodes')), findsNothing);

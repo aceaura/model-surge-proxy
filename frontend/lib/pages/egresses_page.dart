@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api_client.dart';
 import '../models.dart';
@@ -8,6 +9,7 @@ import '../ui/confirm_dialog.dart';
 import '../ui/feedback.dart';
 import '../ui/hover_card.dart';
 import '../ui/page_header.dart';
+import '../ui/summary_band.dart';
 import '../ui/top_toast.dart';
 import 'egress_form.dart';
 
@@ -34,7 +36,60 @@ class _EgressesPageState extends State<EgressesPage> {
   (List<Egress>, List<Subscription>)? _lastData;
   final _testing = <String>{};
   final _copying = <String>{};
+  final _toggling = <String>{};
+  final _searchController = TextEditingController();
+  String _query = '';
+  bool _hideDisabled = false;
+  static const _hideDisabledStoreKey = 'msp.egresses.hide_disabled';
   EgressForm? _form;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreHideDisabled();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _restoreHideDisabled() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getBool(_hideDisabledStoreKey);
+      if (!mounted || saved == null || saved == _hideDisabled) return;
+      setState(() => _hideDisabled = saved);
+    } catch (_) {}
+  }
+
+  void _toggleHideDisabled() {
+    final hideDisabled = !_hideDisabled;
+    setState(() => _hideDisabled = hideDisabled);
+    SharedPreferences.getInstance().then(
+      (prefs) => prefs.setBool(_hideDisabledStoreKey, hideDisabled),
+    );
+  }
+
+  Future<void> _toggle(Egress egress) async {
+    setState(() => _toggling.add(egress.id));
+    try {
+      await widget.client.updateEgress(
+        egress.id,
+        name: egress.name,
+        subscriptionId: egress.subscriptionId,
+        nodeName: egress.nodeName,
+        username: egress.username,
+        enabled: !egress.enabled,
+      );
+      _reload();
+    } catch (error) {
+      if (mounted) showError(context, error);
+    } finally {
+      if (mounted) setState(() => _toggling.remove(egress.id));
+    }
+  }
 
   @override
   void didUpdateWidget(EgressesPage oldWidget) {
@@ -219,20 +274,42 @@ class _EgressesPageState extends State<EgressesPage> {
           return const Center(child: CircularProgressIndicator());
         }
         final egresses = data.$1;
+        final keywords = _query
+            .toLowerCase()
+            .split(RegExp(r'\s+'))
+            .where((k) => k.isNotEmpty)
+            .toList();
+        bool hit(Egress e) {
+          final fields = [
+            e.name.toLowerCase(),
+            e.subscriptionName.toLowerCase(),
+            e.nodeName.toLowerCase(),
+            e.nodeType.toLowerCase(),
+            e.username.toLowerCase(),
+            '${e.listenPort}',
+            _statusLabel(e),
+          ];
+          return keywords.every((k) => fields.any((f) => f.contains(k)));
+        }
+
+        final visible = egresses
+            .where(
+              (e) =>
+                  (!_hideDisabled || e.enabled) &&
+                  (keywords.isEmpty || hit(e)),
+            )
+            .toList();
+        final counts = <String, int>{};
+        for (final e in egresses) {
+          final label = _statusLabel(e);
+          counts[label] = (counts[label] ?? 0) + 1;
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             PageHeader(
               title: '出口',
-              count: egresses.length,
               trailing: [
-                OutlinedButton.icon(
-                  key: const ValueKey('egresses-reload'),
-                  onPressed: _reload,
-                  icon: const Icon(Icons.refresh, size: 16),
-                  label: const Text('刷新'),
-                ),
-                const SizedBox(width: 8),
                 FilledButton.icon(
                   key: const ValueKey('egress-add'),
                   onPressed: _add,
@@ -241,21 +318,46 @@ class _EgressesPageState extends State<EgressesPage> {
                 ),
               ],
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-              child: Text(
-                '每个 mixed 入站仅路由到绑定节点；复制地址时才会请求完整凭据',
-                style: TextStyle(fontSize: 12.5, color: context.tokens.faint),
+            SummaryBand(
+              summary: '已配置 ${egresses.length} 个出口',
+              stats: [
+                for (final e in counts.entries)
+                  BandStat(label: e.key, count: e.value, colorKey: e.key),
+              ],
+              searchHint: '搜索出口、订阅、节点或端口，空格分隔多关键字取交集',
+              controller: _searchController,
+              clickableStats: true,
+              onSearch: (v) => setState(() => _query = v),
+              trailing: IconButton(
+                key: const Key('toggle-disabled-egresses'),
+                tooltip: _hideDisabled ? '显示已停用出口' : '隐藏已停用出口',
+                icon: Icon(
+                  _hideDisabled
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  size: 18,
+                  color: context.tokens.faint,
+                ),
+                splashRadius: 18,
+                visualDensity: VisualDensity.compact,
+                onPressed: _toggleHideDisabled,
               ),
             ),
             Expanded(
               child: egresses.isEmpty
                   ? _empty()
+                  : visible.isEmpty
+                  ? Center(
+                      child: Text(
+                        '没有匹配的出口。',
+                        style: TextStyle(color: context.tokens.faint),
+                      ),
+                    )
                   : ListView.separated(
                       padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                      itemCount: egresses.length,
+                      itemCount: visible.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 12),
-                      itemBuilder: (context, index) => _card(egresses[index]),
+                      itemBuilder: (context, index) => _card(visible[index]),
                     ),
             ),
           ],
@@ -286,118 +388,171 @@ class _EgressesPageState extends State<EgressesPage> {
     );
   }
 
+  Widget _action(
+    IconData icon,
+    String tooltip,
+    VoidCallback onPressed,
+    AppTokens t, {
+    Key? key,
+  }) {
+    return IconButton(
+      key: key,
+      tooltip: tooltip,
+      icon: Icon(icon, size: 18, color: t.faint),
+      splashRadius: 18,
+      visualDensity: VisualDensity.compact,
+      onPressed: onPressed,
+    );
+  }
+
   Widget _card(Egress egress) {
     final t = context.tokens;
     return HoverCard(
       child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
           children: [
-            Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: t.primarySoft,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    Icons.alt_route_outlined,
-                    size: 19,
-                    color: t.primaryInk,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Tooltip(
-                    message: egress.name,
-                    child: Text(
-                      egress.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: t.ink,
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: t.primarySoft,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                Icons.alt_route_outlined,
+                size: 19,
+                color: t.primaryInk,
+              ),
+            ),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Tooltip(
+                          message: egress.name,
+                          child: Text(
+                            egress.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: t.ink,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      if (egress.nodeType.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: t.violet.withValues(alpha: .09),
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          child: Text(
+                            egress.nodeType,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              color: t.violet,
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(width: 6),
+                      _StatusBadge(egress: egress),
+                    ],
                   ),
-                ),
-                _StatusBadge(egress: egress),
-              ],
-            ),
-            const SizedBox(height: 9),
-            Wrap(
-              spacing: 18,
-              runSpacing: 5,
-              children: [
-                Text(
-                  '端口 ${egress.listenPort}',
-                  style: TextStyle(fontSize: 12.5, color: t.dim),
-                ),
-                Text(
-                  '${egress.subscriptionName} · ${egress.nodeName}',
-                  style: TextStyle(fontSize: 12.5, color: t.dim),
-                ),
-                Text(
-                  egress.nodeType,
-                  style: TextStyle(fontSize: 12, color: t.violet),
-                ),
-                Text(
-                  '用户 ${egress.username}',
-                  style: TextStyle(fontSize: 12, color: t.faint),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 7,
-              runSpacing: 7,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                BusyButton(
-                  key: ValueKey('egress-test-${egress.id}'),
-                  busy: _testing.contains(egress.id),
-                  onPressed: () => _test(egress),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 9,
-                    ),
+                  const SizedBox(height: 4),
+                  Text(
+                    [
+                      '端口 ${egress.listenPort}',
+                      '${egress.subscriptionName} · ${egress.nodeName}',
+                      '用户 ${egress.username}',
+                    ].join('   '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: t.faint),
                   ),
-                  child: const Text('测试'),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (_toggling.contains(egress.id))
+              const SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            else
+              Switch(
+                key: ValueKey('egress-enabled-${egress.id}'),
+                value: egress.enabled,
+                onChanged: (_) => _toggle(egress),
+              ),
+            if (_testing.contains(egress.id))
+              IconButton(
+                key: ValueKey('egress-test-${egress.id}'),
+                tooltip: '测试出口',
+                visualDensity: VisualDensity.compact,
+                onPressed: null,
+                icon: const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
                 ),
-                OutlinedButton.icon(
+              )
+            else
+              _action(
+                Icons.network_check,
+                '测试出口',
+                () => _test(egress),
+                t,
+                key: ValueKey('egress-test-${egress.id}'),
+              ),
+            PopupMenuButton<String>(
+              key: ValueKey('egress-copy-${egress.id}'),
+              tooltip: '复制接入地址',
+              icon: Icon(Icons.copy_outlined, size: 18, color: t.faint),
+              splashRadius: 18,
+              onSelected: (value) => _copy(egress, socks5: value == 'socks5'),
+              itemBuilder: (context) => [
+                PopupMenuItem(
                   key: ValueKey('egress-copy-http-${egress.id}'),
-                  onPressed: _copying.contains('${egress.id}:http')
-                      ? null
-                      : () => _copy(egress, socks5: false),
-                  icon: const Icon(Icons.copy_outlined, size: 15),
-                  label: const Text('复制 HTTP'),
+                  value: 'http',
+                  enabled: !_copying.contains('${egress.id}:http'),
+                  child: const Text('复制 HTTP 地址'),
                 ),
-                OutlinedButton.icon(
+                PopupMenuItem(
                   key: ValueKey('egress-copy-socks5-${egress.id}'),
-                  onPressed: _copying.contains('${egress.id}:socks5')
-                      ? null
-                      : () => _copy(egress, socks5: true),
-                  icon: const Icon(Icons.copy_outlined, size: 15),
-                  label: const Text('复制 SOCKS5'),
-                ),
-                IconButton(
-                  key: ValueKey('egress-edit-${egress.id}'),
-                  tooltip: '编辑',
-                  onPressed: () => _edit(egress),
-                  icon: Icon(Icons.edit_outlined, size: 18, color: t.faint),
-                ),
-                IconButton(
-                  key: ValueKey('egress-delete-${egress.id}'),
-                  tooltip: '删除',
-                  onPressed: () => _delete(egress),
-                  icon: Icon(Icons.delete_outline, size: 18, color: t.faint),
+                  value: 'socks5',
+                  enabled: !_copying.contains('${egress.id}:socks5'),
+                  child: const Text('复制 SOCKS5 地址'),
                 ),
               ],
+            ),
+            _action(
+              Icons.edit_outlined,
+              '编辑',
+              () => _edit(egress),
+              t,
+              key: ValueKey('egress-edit-${egress.id}'),
+            ),
+            _action(
+              Icons.delete_outline,
+              '删除',
+              () => _delete(egress),
+              t,
+              key: ValueKey('egress-delete-${egress.id}'),
             ),
           ],
         ),
@@ -406,6 +561,15 @@ class _EgressesPageState extends State<EgressesPage> {
   }
 }
 
+String _statusLabel(Egress egress) => switch (egress.status) {
+  'ready' => '就绪',
+  'disabled' => '已停用',
+  'node_missing' => '节点失效',
+  'kernel_unavailable' => '内核不可用',
+  'test_failed' => '测试失败',
+  _ => '未测试',
+};
+
 class _StatusBadge extends StatelessWidget {
   const _StatusBadge({required this.egress});
   final Egress egress;
@@ -413,13 +577,13 @@ class _StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final (label, color) = switch (egress.status) {
-      'ready' => ('就绪', t.success),
-      'disabled' => ('已停用', t.faint),
-      'node_missing' => ('节点失效', t.danger),
-      'kernel_unavailable' => ('内核不可用', t.danger),
-      'test_failed' => ('测试失败', t.warnInk),
-      _ => ('未测试', t.faint),
+    final label = _statusLabel(egress);
+    final color = switch (egress.status) {
+      'ready' => t.success,
+      'disabled' => t.faint,
+      'node_missing' || 'kernel_unavailable' => t.danger,
+      'test_failed' => t.warnInk,
+      _ => t.faint,
     };
     return Container(
       key: ValueKey('egress-status-${egress.id}'),

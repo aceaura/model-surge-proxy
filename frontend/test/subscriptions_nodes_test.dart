@@ -76,7 +76,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('subscription-refresh-sub_1')));
     await tester.pumpAndSettle();
     expect(refreshes, 1);
-    expect(find.text('节点 4 个'), findsOneWidget);
+    expect(find.textContaining('节点 4 个'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
   });
 

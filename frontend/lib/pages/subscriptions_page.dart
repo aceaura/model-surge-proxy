@@ -7,6 +7,7 @@ import '../ui/confirm_dialog.dart';
 import '../ui/feedback.dart';
 import '../ui/hover_card.dart';
 import '../ui/page_header.dart';
+import '../ui/summary_band.dart';
 import '../ui/top_toast.dart';
 import 'egress_form.dart';
 import 'nodes_page.dart';
@@ -32,9 +33,17 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
   late Future<List<Subscription>> _future = _load();
   List<Subscription>? _lastData;
   final _refreshing = <String>{};
+  final _searchController = TextEditingController();
+  String _query = '';
   SubscriptionForm? _form;
   EgressForm? _egressForm;
   Subscription? _nodesFor;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(SubscriptionsPage oldWidget) {
@@ -184,20 +193,32 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         if (subscriptions == null) {
           return const Center(child: CircularProgressIndicator());
         }
+        final keywords = _query
+            .toLowerCase()
+            .split(RegExp(r'\s+'))
+            .where((k) => k.isNotEmpty)
+            .toList();
+        bool hit(Subscription s) {
+          final fields = [
+            s.name.toLowerCase(),
+            s.urlHost.toLowerCase(),
+            s.autoUpdate ? '自动更新' : '手动更新',
+            if (s.lastError.isNotEmpty) '更新异常',
+          ];
+          return keywords.every((k) => fields.any((f) => f.contains(k)));
+        }
+
+        final visible =
+            subscriptions.where((s) => keywords.isEmpty || hit(s)).toList();
+        final autoCount = subscriptions.where((s) => s.autoUpdate).length;
+        final errorCount =
+            subscriptions.where((s) => s.lastError.isNotEmpty).length;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             PageHeader(
               title: '订阅',
-              count: subscriptions.length,
               trailing: [
-                OutlinedButton.icon(
-                  key: const ValueKey('subscriptions-reload'),
-                  onPressed: _reload,
-                  icon: const Icon(Icons.refresh, size: 16),
-                  label: const Text('刷新列表'),
-                ),
-                const SizedBox(width: 8),
                 FilledButton.icon(
                   key: const ValueKey('subscription-add'),
                   onPressed: _add,
@@ -205,6 +226,31 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                   label: const Text('添加订阅'),
                 ),
               ],
+            ),
+            SummaryBand(
+              summary: '已配置 ${subscriptions.length} 个订阅',
+              stats: [
+                BandStat(
+                  label: '自动更新',
+                  count: autoCount,
+                  colorKey: '自动更新',
+                ),
+                BandStat(
+                  label: '手动更新',
+                  count: subscriptions.length - autoCount,
+                  colorKey: '手动更新',
+                ),
+                if (errorCount > 0)
+                  BandStat(
+                    label: '更新异常',
+                    count: errorCount,
+                    colorKey: '更新异常',
+                  ),
+              ],
+              searchHint: '搜索订阅名称或域名，空格分隔多关键字取交集',
+              controller: _searchController,
+              clickableStats: true,
+              onSearch: (v) => setState(() => _query = v),
             ),
             Expanded(
               child: subscriptions.isEmpty
@@ -223,20 +269,39 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                             style: TextStyle(color: context.tokens.faint),
                           ),
                           const SizedBox(height: 16),
-                          FilledButton.icon(
-                            onPressed: _add,
-                            icon: const Icon(Icons.add, size: 16),
-                            label: const Text('添加订阅'),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              FilledButton.icon(
+                                onPressed: _add,
+                                icon: const Icon(Icons.add, size: 16),
+                                label: const Text('添加订阅'),
+                              ),
+                              const SizedBox(width: 8),
+                              OutlinedButton.icon(
+                                key: const ValueKey('subscriptions-reload'),
+                                onPressed: _reload,
+                                icon: const Icon(Icons.refresh, size: 16),
+                                label: const Text('刷新列表'),
+                              ),
+                            ],
                           ),
                         ],
                       ),
                     )
+                  : visible.isEmpty
+                  ? Center(
+                      child: Text(
+                        '没有匹配的订阅。',
+                        style: TextStyle(color: context.tokens.faint),
+                      ),
+                    )
                   : ListView.separated(
                       padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                      itemCount: subscriptions.length,
+                      itemCount: visible.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 12),
                       itemBuilder: (context, index) =>
-                          _subscriptionCard(subscriptions[index]),
+                          _subscriptionCard(visible[index]),
                     ),
             ),
           ],
@@ -245,11 +310,42 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
     );
   }
 
+  Widget _action(
+    IconData icon,
+    String tooltip,
+    VoidCallback onPressed,
+    AppTokens t, {
+    Key? key,
+  }) {
+    return IconButton(
+      key: key,
+      tooltip: tooltip,
+      icon: Icon(icon, size: 18, color: t.faint),
+      splashRadius: 18,
+      visualDensity: VisualDensity.compact,
+      onPressed: onPressed,
+    );
+  }
+
+  Widget _badge(String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .09),
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: color),
+      ),
+    );
+  }
+
   Widget _subscriptionCard(Subscription subscription) {
     final t = context.tokens;
     return HoverCard(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -268,85 +364,99 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                     color: t.violet,
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 13),
                 Expanded(
-                  child: Tooltip(
-                    message: subscription.name,
-                    child: Text(
-                      subscription.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: t.ink,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Tooltip(
+                              message: subscription.name,
+                              child: Text(
+                                subscription.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: t.ink,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _badge(
+                            subscription.autoUpdate ? '自动更新' : '手动更新',
+                            subscription.autoUpdate ? t.primaryInk : t.faint,
+                          ),
+                          if (subscription.lastError.isNotEmpty) ...[
+                            const SizedBox(width: 6),
+                            _badge('更新异常', t.warnInk),
+                          ],
+                        ],
                       ),
-                    ),
+                      const SizedBox(height: 4),
+                      Text(
+                        [
+                          '节点 ${subscription.nodeCount} 个',
+                          '出口 ${subscription.egressCount} 个',
+                          '最近更新 ${_formatTime(subscription.updatedOkAt)}',
+                          '每 ${subscription.intervalMinutes} 分钟',
+                          if (subscription.urlHost.isNotEmpty)
+                            subscription.urlHost,
+                        ].join('   '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: t.faint),
+                      ),
+                    ],
                   ),
                 ),
-                BusyButton(
-                  key: ValueKey('subscription-refresh-${subscription.id}'),
-                  busy: _refreshing.contains(subscription.id),
-                  onPressed: () => _refresh(subscription),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 9,
+                const SizedBox(width: 8),
+                if (_refreshing.contains(subscription.id))
+                  IconButton(
+                    key: ValueKey('subscription-refresh-${subscription.id}'),
+                    tooltip: '更新订阅',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: null,
+                    icon: const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
                     ),
+                  )
+                else
+                  _action(
+                    Icons.refresh,
+                    '更新订阅',
+                    () => _refresh(subscription),
+                    t,
+                    key: ValueKey('subscription-refresh-${subscription.id}'),
                   ),
-                  child: const Text('更新'),
-                ),
-                const SizedBox(width: 4),
-                OutlinedButton(
+                _action(
+                  Icons.hub_outlined,
+                  '浏览节点',
+                  () => setState(() => _nodesFor = subscription),
+                  t,
                   key: ValueKey('subscription-nodes-${subscription.id}'),
-                  onPressed: () => setState(() => _nodesFor = subscription),
-                  child: const Text('节点'),
                 ),
-                IconButton(
+                _action(
+                  Icons.edit_outlined,
+                  '编辑',
+                  () => _edit(subscription),
+                  t,
                   key: ValueKey('subscription-edit-${subscription.id}'),
-                  tooltip: '编辑',
-                  onPressed: () => _edit(subscription),
-                  icon: Icon(Icons.edit_outlined, size: 18, color: t.faint),
                 ),
-                IconButton(
+                _action(
+                  Icons.delete_outline,
+                  '删除',
+                  () => _delete(subscription),
+                  t,
                   key: ValueKey('subscription-delete-${subscription.id}'),
-                  tooltip: '删除',
-                  onPressed: () => _delete(subscription),
-                  icon: Icon(Icons.delete_outline, size: 18, color: t.faint),
                 ),
               ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 20,
-              runSpacing: 6,
-              children: [
-                Text(
-                  '节点 ${subscription.nodeCount} 个',
-                  style: TextStyle(color: t.dim),
-                ),
-                Text(
-                  '出口 ${subscription.egressCount} 个',
-                  style: TextStyle(color: t.dim),
-                ),
-                Text(
-                  '最近更新 ${_formatTime(subscription.updatedOkAt)}',
-                  style: TextStyle(color: t.dim),
-                ),
-                Text(
-                  subscription.autoUpdate
-                      ? '自动更新 · 每 ${subscription.intervalMinutes} 分钟'
-                      : '自动更新已关闭 · 间隔 ${subscription.intervalMinutes} 分钟',
-                  style: TextStyle(color: t.dim),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '订阅 URL  ************${subscription.urlHost.isEmpty ? '' : '  ·  ${subscription.urlHost}'}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: t.faint),
             ),
             if (subscription.lastError.isNotEmpty) ...[
               const SizedBox(height: 10),

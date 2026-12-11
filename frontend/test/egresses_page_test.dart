@@ -51,6 +51,8 @@ void main() {
       EgressesPage(client: client, onOpenSettings: () {}),
     );
 
+    await tester.tap(find.byKey(const ValueKey('egress-copy-egr_1')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('egress-copy-http-egr_1')));
     await tester.pumpAndSettle();
     expect(
@@ -58,6 +60,8 @@ void main() {
       'http://msp_1234abcd:secret_password@proxy.example.com:18091',
     );
 
+    await tester.tap(find.byKey(const ValueKey('egress-copy-egr_1')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('egress-copy-socks5-egr_1')));
     await tester.pumpAndSettle();
     expect(
