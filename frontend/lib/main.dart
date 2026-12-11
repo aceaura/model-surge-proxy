@@ -296,32 +296,6 @@ class _AdminShellState extends State<AdminShell> {
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 10, 10, 2),
-            child: Row(
-              children: [
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: tokens.success,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Tooltip(
-                    message: settings.baseUrl,
-                    child: Text(
-                      Uri.tryParse(settings.baseUrl)?.host ?? settings.baseUrl,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: tokens.faint),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );
