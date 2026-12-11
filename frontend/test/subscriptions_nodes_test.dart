@@ -9,23 +9,6 @@ import 'package:msp_admin/pages/subscriptions_page.dart';
 import 'test_support.dart';
 
 void main() {
-  testWidgets('subscription empty state reloads on demand', (tester) async {
-    var reads = 0;
-    final client = mockClient((request) async {
-      expect(request.url.path, '/admin/subscriptions');
-      reads++;
-      return jsonResponse({'subscriptions': []});
-    });
-    await pumpPage(
-      tester,
-      SubscriptionsPage(client: client, onOpenSettings: () {}),
-    );
-    expect(find.textContaining('还没有订阅'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('subscriptions-reload')));
-    await tester.pumpAndSettle();
-    expect(reads, 2);
-  });
-
   testWidgets('subscription error panel retries into a valid empty state', (
     tester,
   ) async {

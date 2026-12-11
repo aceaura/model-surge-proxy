@@ -277,22 +277,10 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
                         style: TextStyle(color: context.tokens.faint),
                       ),
                       const SizedBox(height: 16),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          FilledButton.icon(
-                            onPressed: _add,
-                            icon: const Icon(Icons.add, size: 16),
-                            label: const Text('添加订阅'),
-                          ),
-                          const SizedBox(width: 8),
-                          OutlinedButton.icon(
-                            key: const ValueKey('subscriptions-reload'),
-                            onPressed: _reload,
-                            icon: const Icon(Icons.refresh, size: 16),
-                            label: const Text('刷新列表'),
-                          ),
-                        ],
+                      FilledButton.icon(
+                        onPressed: _add,
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text('添加订阅'),
                       ),
                     ],
                   ),
