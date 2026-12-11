@@ -56,6 +56,7 @@ func (tt *tcpTracker) Read(b []byte) (int, error) {
 		tt.manager.PushDownloaded(download)
 	}
 	tt.DownloadTotal.Add(download)
+	AddEgressTraffic(tt.Metadata.InName, 0, download)
 	return n, err
 }
 
@@ -66,6 +67,7 @@ func (tt *tcpTracker) ReadBuffer(buffer *buf.Buffer) (err error) {
 		tt.manager.PushDownloaded(download)
 	}
 	tt.DownloadTotal.Add(download)
+	AddEgressTraffic(tt.Metadata.InName, 0, download)
 	return
 }
 
@@ -75,6 +77,7 @@ func (tt *tcpTracker) UnwrapReader() (io.Reader, []N.CountFunc) {
 			tt.manager.PushDownloaded(download)
 		}
 		tt.DownloadTotal.Add(download)
+		AddEgressTraffic(tt.Metadata.InName, 0, download)
 	}}
 }
 
@@ -85,6 +88,7 @@ func (tt *tcpTracker) Write(b []byte) (int, error) {
 		tt.manager.PushUploaded(upload)
 	}
 	tt.UploadTotal.Add(upload)
+	AddEgressTraffic(tt.Metadata.InName, upload, 0)
 	return n, err
 }
 
@@ -95,6 +99,7 @@ func (tt *tcpTracker) WriteBuffer(buffer *buf.Buffer) (err error) {
 		tt.manager.PushUploaded(upload)
 	}
 	tt.UploadTotal.Add(upload)
+	AddEgressTraffic(tt.Metadata.InName, upload, 0)
 	return
 }
 
@@ -104,6 +109,7 @@ func (tt *tcpTracker) UnwrapWriter() (io.Writer, []N.CountFunc) {
 			tt.manager.PushUploaded(upload)
 		}
 		tt.UploadTotal.Add(upload)
+		AddEgressTraffic(tt.Metadata.InName, upload, 0)
 	}}
 }
 
@@ -149,6 +155,8 @@ func NewTCPTracker(conn C.Conn, manager *Manager, metadata *C.Metadata, rule C.R
 		t.TrackerInfo.RulePayload = rule.Payload()
 	}
 
+	AddEgressConnection(metadata.InName)
+	AddEgressTraffic(metadata.InName, uploadTotal, downloadTotal)
 	manager.Join(t)
 	return t
 }
@@ -176,6 +184,7 @@ func (ut *udpTracker) ReadFrom(b []byte) (int, net.Addr, error) {
 		ut.manager.PushDownloaded(download)
 	}
 	ut.DownloadTotal.Add(download)
+	AddEgressTraffic(ut.Metadata.InName, 0, download)
 	return n, addr, err
 }
 
@@ -186,6 +195,7 @@ func (ut *udpTracker) WaitReadFrom() (data []byte, put func(), addr net.Addr, er
 		ut.manager.PushDownloaded(download)
 	}
 	ut.DownloadTotal.Add(download)
+	AddEgressTraffic(ut.Metadata.InName, 0, download)
 	return
 }
 
@@ -196,6 +206,7 @@ func (ut *udpTracker) WriteTo(b []byte, addr net.Addr) (int, error) {
 		ut.manager.PushUploaded(upload)
 	}
 	ut.UploadTotal.Add(upload)
+	AddEgressTraffic(ut.Metadata.InName, upload, 0)
 	return n, err
 }
 
@@ -241,6 +252,8 @@ func NewUDPTracker(conn C.PacketConn, manager *Manager, metadata *C.Metadata, ru
 		ut.TrackerInfo.RulePayload = rule.Payload()
 	}
 
+	AddEgressConnection(metadata.InName)
+	AddEgressTraffic(metadata.InName, uploadTotal, downloadTotal)
 	manager.Join(ut)
 	return ut
 }

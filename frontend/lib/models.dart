@@ -247,6 +247,81 @@ class RuntimeSettings {
   }
 }
 
+class UsageSummary {
+  const UsageSummary({
+    this.uploadBytes = 0,
+    this.downloadBytes = 0,
+    this.totalBytes = 0,
+    this.connections = 0,
+    this.activeEgresses = 0,
+  });
+
+  final int uploadBytes;
+  final int downloadBytes;
+  final int totalBytes;
+  final int connections;
+  final int activeEgresses;
+
+  factory UsageSummary.fromJson(Map<String, dynamic> json) => UsageSummary(
+    uploadBytes: _int(json['upload_bytes']),
+    downloadBytes: _int(json['download_bytes']),
+    totalBytes: _int(json['total_bytes']),
+    connections: _int(json['connections']),
+    activeEgresses: _int(json['active_egresses']),
+  );
+}
+
+class UsageBucket {
+  const UsageBucket({
+    required this.bucket,
+    this.uploadBytes = 0,
+    this.downloadBytes = 0,
+    this.connections = 0,
+  });
+
+  final DateTime bucket;
+  final int uploadBytes;
+  final int downloadBytes;
+  final int connections;
+
+  factory UsageBucket.fromJson(Map<String, dynamic> json) => UsageBucket(
+    bucket: _date(json['bucket']) ?? DateTime.fromMillisecondsSinceEpoch(0),
+    uploadBytes: _int(json['upload_bytes']),
+    downloadBytes: _int(json['download_bytes']),
+    connections: _int(json['connections']),
+  );
+}
+
+class UsageEgressGroup {
+  const UsageEgressGroup({
+    required this.key,
+    this.name = '',
+    this.uploadBytes = 0,
+    this.downloadBytes = 0,
+    this.totalBytes = 0,
+    this.connections = 0,
+  });
+
+  final String key;
+  final String name;
+  final int uploadBytes;
+  final int downloadBytes;
+  final int totalBytes;
+  final int connections;
+
+  String get label => name.isEmpty ? key : name;
+
+  factory UsageEgressGroup.fromJson(Map<String, dynamic> json) =>
+      UsageEgressGroup(
+        key: json['key'] as String? ?? '',
+        name: json['name'] as String? ?? '',
+        uploadBytes: _int(json['upload_bytes']),
+        downloadBytes: _int(json['download_bytes']),
+        totalBytes: _int(json['total_bytes']),
+        connections: _int(json['connections']),
+      );
+}
+
 class LogEntry {
   const LogEntry({
     required this.seq,

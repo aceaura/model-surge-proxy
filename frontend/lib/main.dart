@@ -6,6 +6,7 @@ import 'pages/egresses_page.dart';
 import 'pages/logs_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/subscriptions_page.dart';
+import 'pages/usage_page.dart';
 import 'settings_store.dart';
 import 'theme.dart';
 import 'ui/page_entrance.dart';
@@ -151,6 +152,16 @@ class _AdminShellState extends State<AdminShell> {
           onOpenSettings: _openSettings,
           onOpenSubscriptions: () => _onNav('subscriptions'),
           active: _page == 'egresses',
+        ),
+      ),
+      _NavItem(
+        'usage',
+        Icons.bar_chart_outlined,
+        '用量',
+        () => UsagePage(
+          client: client,
+          onOpenSettings: _openSettings,
+          active: _page == 'usage',
         ),
       ),
       _NavItem(

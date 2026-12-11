@@ -117,6 +117,63 @@ class ApiClient {
     }
   }
 
+  Map<String, String>? _usageQuery({
+    String egress = '',
+    DateTime? start,
+    DateTime? end,
+  }) {
+    final query = <String, String>{};
+    if (egress.isNotEmpty) query['egress'] = egress;
+    if (start != null) query['start'] = start.toUtc().toIso8601String();
+    if (end != null) query['end'] = end.toUtc().toIso8601String();
+    return query.isEmpty ? null : query;
+  }
+
+  Future<UsageSummary> usageSummary({
+    String egress = '',
+    DateTime? start,
+    DateTime? end,
+  }) async {
+    final body = await _send(
+      'GET',
+      '/admin/usage/summary',
+      query: _usageQuery(egress: egress, start: start, end: end),
+    );
+    return UsageSummary.fromJson(body);
+  }
+
+  Future<(String, List<UsageBucket>)> usageTrend({
+    String egress = '',
+    DateTime? start,
+    DateTime? end,
+  }) async {
+    final body = await _send(
+      'GET',
+      '/admin/usage/trend',
+      query: _usageQuery(egress: egress, start: start, end: end),
+    );
+    final buckets =
+        (body['buckets'] as List<dynamic>? ?? const [])
+            .map((item) => UsageBucket.fromJson(item as Map<String, dynamic>))
+            .toList();
+    return (body['granularity'] as String? ?? 'day', buckets);
+  }
+
+  Future<List<UsageEgressGroup>> usageEgresses({
+    String egress = '',
+    DateTime? start,
+    DateTime? end,
+  }) async {
+    final body = await _send(
+      'GET',
+      '/admin/usage/egresses',
+      query: _usageQuery(egress: egress, start: start, end: end),
+    );
+    return (body['egresses'] as List<dynamic>? ?? const [])
+        .map((item) => UsageEgressGroup.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
   Future<KernelStatus> getKernelStatus() async {
     final body = await _send('GET', '/admin/kernel/status');
     return KernelStatus.fromJson(body);

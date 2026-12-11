@@ -102,6 +102,7 @@ conflicts instead of silently replacing either side.
 | `listener/listener.go`, `listener/parse.go` | Retain unchanged named listeners and restrict/reconcile embedded listener lifecycle safely | Proxy-specific embedded lifecycle |
 | `log/log.go`, `log/sing.go` | Process-wide redaction and Go 1.25 printf-vet compatibility | Redaction is proxy-specific; formatting may be upstreamed |
 | `transport/vless/vision/conn.go` | Go 1.25 printf-vet compatibility | Contribute upstream |
+| `tunnel/statistic/tracker.go`, `tunnel/statistic/egress_usage.go` (new) | Per-egress traffic/connection counters keyed by inbound name, drained by the usage sampler | Proxy-specific metering |
 
 ## Vendor-branch upgrade workflow
 

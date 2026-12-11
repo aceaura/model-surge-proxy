@@ -25,6 +25,7 @@ import (
 	"github.com/aceaura/model-surge-proxy/backend/settings"
 	"github.com/aceaura/model-surge-proxy/backend/store"
 	"github.com/aceaura/model-surge-proxy/backend/subscription"
+	"github.com/aceaura/model-surge-proxy/backend/usage"
 )
 
 const shutdownGrace = 10 * time.Second
@@ -104,9 +105,17 @@ func run(ctx context.Context, getenv config.Getenv) error {
 		defer close(syncDone)
 		subscriptionService.RunSync(syncCtx)
 	}()
+	usageRepo := usage.NewRepo(db.Pool())
+	usageSampler := usage.NewSampler(usageRepo)
+	usageDone := make(chan struct{})
+	go func() {
+		defer close(usageDone)
+		usageSampler.Run(syncCtx)
+	}()
 
 	handler := httpapi.NewServer(httpapi.Deps{AdminKey: cfg.AdminKey, Kernel: kernel,
-		Subscriptions: subscriptionService, Nodes: nodeService, Egresses: egressService, Settings: settingsService})
+		Subscriptions: subscriptionService, Nodes: nodeService, Egresses: egressService, Settings: settingsService,
+		Usage: usageRepo})
 	server := &http.Server{Addr: cfg.Listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	serverErrors := make(chan error, 1)
 	go func() {
@@ -126,6 +135,9 @@ func run(ctx context.Context, getenv config.Getenv) error {
 		shutdownErr := server.Shutdown(grace)
 		if syncErr := waitForSync(grace, syncDone); shutdownErr == nil {
 			shutdownErr = syncErr
+		}
+		if usageErr := waitForSync(grace, usageDone); shutdownErr == nil {
+			shutdownErr = usageErr
 		}
 		if shutdownErr != nil {
 			_ = server.Close()

@@ -19,6 +19,7 @@ import (
 	"github.com/aceaura/model-surge-proxy/backend/ringlog"
 	"github.com/aceaura/model-surge-proxy/backend/settings"
 	"github.com/aceaura/model-surge-proxy/backend/subscription"
+	"github.com/aceaura/model-surge-proxy/backend/usage"
 )
 
 type Subscriptions interface {
@@ -50,6 +51,12 @@ type Settings interface {
 	Put(context.Context, settings.Settings) error
 }
 
+type Usage interface {
+	Summary(context.Context, usage.Filter) (usage.Summary, error)
+	Trend(context.Context, usage.Filter, string) ([]usage.Bucket, error)
+	ByEgress(context.Context, usage.Filter) ([]usage.Group, error)
+}
+
 type Deps struct {
 	AdminKey      string
 	Kernel        engine.Engine
@@ -57,6 +64,7 @@ type Deps struct {
 	Nodes         Nodes
 	Egresses      Egresses
 	Settings      Settings
+	Usage         Usage
 }
 
 func NewServer(deps Deps) http.Handler {
@@ -83,6 +91,9 @@ func NewServer(deps Deps) http.Handler {
 	admin.HandleFunc("GET /admin/logs", h.listLogs)
 	admin.HandleFunc("GET /admin/settings", h.getSettings)
 	admin.HandleFunc("PUT /admin/settings", h.putSettings)
+	admin.HandleFunc("GET /admin/usage/summary", h.usageSummary)
+	admin.HandleFunc("GET /admin/usage/trend", h.usageTrend)
+	admin.HandleFunc("GET /admin/usage/egresses", h.usageEgresses)
 	admin.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeCode(w, apperr.NotFound, "route not found")
 	})

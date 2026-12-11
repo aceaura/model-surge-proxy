@@ -139,6 +139,34 @@ Authorization: Bearer <MSP_ADMIN_KEY>
 
 日志容量为 2000 条，重启即清空，写入前统一脱敏。`/healthz` 和 `/admin/logs` 自身不写请求日志。
 
+## 用量
+
+按出口统计代理流量。内核在连接读写路径按入站名（即出口 ID）累计上下行字节与连接数，采样器每 30 秒将差量 UPSERT 到 `egress_usage_buckets` 分钟桶表，进程退出时最终落库。已删除出口的历史数据保留，`name` 为空。
+
+三个路由共享查询参数：`start` / `end`（RFC3339，省略表示该侧不限；趋势仅在两者齐备时补零空桶）、`egress`（出口 ID 过滤，仅 summary 与 trend）。
+
+### `GET /admin/usage/summary`
+
+```json
+{"upload_bytes":231,"download_bytes":2178515,"total_bytes":2178746,"connections":3,"active_egresses":1}
+```
+
+### `GET /admin/usage/trend?granularity=hour`
+
+`granularity` 为 `hour` 或 `day`；省略时按跨度自动（≤24 小时用 `hour`，否则 `day`）。
+
+```json
+{"granularity":"hour","buckets":[{"bucket":"2026-12-11T13:00:00Z","upload_bytes":231,"download_bytes":2178515,"connections":3}]}
+```
+
+### `GET /admin/usage/egresses`
+
+按总流量降序。
+
+```json
+{"egresses":[{"key":"egr_666b6ffe48f249a8","name":"e2e-egress","upload_bytes":231,"download_bytes":2178515,"total_bytes":2178746,"connections":3}]}
+```
+
 ## 设置
 
 ### `GET /admin/settings`

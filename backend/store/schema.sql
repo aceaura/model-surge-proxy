@@ -31,3 +31,15 @@ CREATE TABLE IF NOT EXISTS settings (
   value JSONB NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS egress_usage_buckets (
+  egress_id TEXT NOT NULL,
+  bucket_start TIMESTAMPTZ NOT NULL,
+  upload_bytes BIGINT NOT NULL DEFAULT 0,
+  download_bytes BIGINT NOT NULL DEFAULT 0,
+  connections BIGINT NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (egress_id, bucket_start)
+);
+
+CREATE INDEX IF NOT EXISTS idx_egress_usage_bucket_start ON egress_usage_buckets (bucket_start);
