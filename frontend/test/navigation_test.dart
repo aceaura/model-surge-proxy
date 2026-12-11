@@ -77,7 +77,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('nav-settings')));
     await tester.pumpAndSettle();
-    expect(find.text('运行设置'), findsOneWidget);
+    expect(find.text('代理设置'), findsOneWidget);
     expect(find.text('启动'), findsOneWidget);
 
     // Dispose the persistent IndexedStack so page timers are cancelled.

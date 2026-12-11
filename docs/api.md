@@ -180,12 +180,12 @@ Authorization: Bearer <MSP_ADMIN_KEY>
 ### `GET /admin/settings`
 
 ```json
-{"advertise_host":"proxy.example","test_url":"https://www.gstatic.com/generate_204"}
+{"advertise_host":"proxy.example","test_url":"https://www.gstatic.com/generate_204","egress_port_min":17890,"egress_port_max":17999}
 ```
 
 ### `PUT /admin/settings`
 
-接受相同字段。`advertise_host` 是不带 scheme、端口或路径的主机名/IP；`test_url` 必须为绝对 HTTP/HTTPS URL。
+接受相同字段。`advertise_host` 是不带 scheme、端口或路径的主机名/IP；`test_url` 必须为绝对 HTTP/HTTPS URL。`egress_port_min` / `egress_port_max` 是新建出口的端口分配范围（1 ≤ min ≤ max ≤ 65535），只影响后续分配，不改动已有出口监听；省略（双零）时保留已存范围。`MSP_EGRESS_PORT_MIN/MAX` 环境变量提供初始默认值。
 
 ## 错误
 

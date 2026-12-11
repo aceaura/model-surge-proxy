@@ -232,10 +232,17 @@ class Endpoint {
 }
 
 class RuntimeSettings {
-  const RuntimeSettings({this.advertiseHost = '', this.testUrl = ''});
+  const RuntimeSettings({
+    this.advertiseHost = '',
+    this.testUrl = '',
+    this.portMin = 0,
+    this.portMax = 0,
+  });
 
   final String advertiseHost;
   final String testUrl;
+  final int portMin;
+  final int portMax;
 
   factory RuntimeSettings.fromJson(Map<String, dynamic> json) {
     final settings = json['settings'];
@@ -243,6 +250,8 @@ class RuntimeSettings {
     return RuntimeSettings(
       advertiseHost: source['advertise_host'] as String? ?? '',
       testUrl: source['test_url'] as String? ?? '',
+      portMin: _int(source['egress_port_min']),
+      portMax: _int(source['egress_port_max']),
     );
   }
 }

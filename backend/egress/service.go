@@ -45,8 +45,6 @@ type Service struct {
 	settings      Settings
 	bind          string
 	providerDir   string
-	minPort       int
-	maxPort       int
 
 	writeMu sync.Mutex
 	mu      sync.RWMutex
@@ -56,9 +54,9 @@ type Service struct {
 	loaded  bool
 }
 
-func NewService(repo Store, subscriptions SubscriptionStore, kernel engine.Engine, configured Settings, bind, providerDir string, minPort, maxPort int) *Service {
+func NewService(repo Store, subscriptions SubscriptionStore, kernel engine.Engine, configured Settings, bind, providerDir string) *Service {
 	return &Service{repo: repo, subscriptions: subscriptions, kernel: kernel, settings: configured, bind: bind, providerDir: providerDir,
-		minPort: minPort, maxPort: maxPort, byID: make(map[string]Egress), subs: make(map[string]subscription.Subscription),
+		byID: make(map[string]Egress), subs: make(map[string]subscription.Subscription),
 		nodes: make(map[string]map[string]engine.NodeInfo)}
 }
 
@@ -155,7 +153,13 @@ func (s *Service) Create(ctx context.Context, value Egress) (View, error) {
 	if err := s.requireNode(value.SubscriptionID, value.NodeName); err != nil {
 		return View{}, err
 	}
-	created, err := s.repo.Create(ctx, value, s.minPort, s.maxPort)
+	// The port range is a runtime setting: new allocations follow the latest
+	// saved range; existing listeners are untouched by range changes.
+	configured, err := s.settings.Get(ctx)
+	if err != nil {
+		return View{}, err
+	}
+	created, err := s.repo.Create(ctx, value, configured.EgressPortMin, configured.EgressPortMax)
 	if err != nil {
 		return View{}, err
 	}

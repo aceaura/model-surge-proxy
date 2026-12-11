@@ -70,11 +70,11 @@ func run(ctx context.Context, getenv config.Getenv) error {
 
 	providerDir := filepath.Join(cfg.DataDir, "providers")
 	settingsRepo := settings.NewRepo(db.Pool())
-	settingsService := settings.NewService(settingsRepo, cfg.TestURL)
+	settingsService := settings.NewService(settingsRepo, cfg.TestURL, cfg.EgressPortMin, cfg.EgressPortMax)
 	subscriptionRepo := subscription.NewRepo(db.Pool())
 	egressRepo := egress.NewRepo(db.Pool())
 	egressService := egress.NewService(egressRepo, subscriptionRepo, kernel, settingsService,
-		cfg.EgressBind, providerDir, cfg.EgressPortMin, cfg.EgressPortMax)
+		cfg.EgressBind, providerDir)
 	nodeService := node.NewService(kernel, egressService, settingsService)
 	subscriptionService := subscription.NewService(subscriptionRepo, kernel, subscription.NewFetcher(), providerDir)
 	subscriptionService.SetAfterChange(func(ctx context.Context, id string) error {

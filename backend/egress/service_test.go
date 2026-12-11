@@ -122,7 +122,7 @@ func newTestService(t *testing.T) (*Service, *memoryEgressStore, *testkit.FakeEn
 	kernel := testkit.NewFakeEngine()
 	kernel.SetNodes("sub", engine.NodeInfo{Name: "node-a", Type: "ss", Alive: true}, engine.NodeInfo{Name: "node-b", Type: "vmess", Alive: true})
 	subs := subscriptionList{{ID: "sub", Name: "subscription", URL: "https://example.com/secret"}}
-	service := NewService(repo, subs, kernel, staticSettings{AdvertiseHost: "proxy.example.com", TestURL: "http://test.local/204"}, "0.0.0.0", t.TempDir(), 17890, 17999)
+	service := NewService(repo, subs, kernel, staticSettings{AdvertiseHost: "proxy.example.com", TestURL: "http://test.local/204", EgressPortMin: 17890, EgressPortMax: 17999}, "0.0.0.0", t.TempDir())
 	if err := service.Restore(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -372,7 +372,7 @@ func TestRestoreCachesNodesAfterApply(t *testing.T) {
 		kernel.SetNodes("sub", engine.NodeInfo{Name: "loaded-by-apply", Type: "ss"})
 		return nil
 	}
-	service := NewService(repo, subscriptionList{{ID: "sub", Name: "main"}}, kernel, staticSettings{}, "127.0.0.1", t.TempDir(), 17890, 17999)
+	service := NewService(repo, subscriptionList{{ID: "sub", Name: "main"}}, kernel, staticSettings{}, "127.0.0.1", t.TempDir())
 	if err := service.Restore(context.Background()); err != nil {
 		t.Fatal(err)
 	}

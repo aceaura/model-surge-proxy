@@ -59,6 +59,8 @@ func (h handler) putSettings(w http.ResponseWriter, r *http.Request) {
 	var request struct {
 		AdvertiseHost string `json:"advertise_host"`
 		TestURL       string `json:"test_url"`
+		EgressPortMin int    `json:"egress_port_min"`
+		EgressPortMax int    `json:"egress_port_max"`
 	}
 	if !decodeBody(w, r, &request) {
 		return
@@ -70,6 +72,10 @@ func (h handler) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	current.AdvertiseHost = request.AdvertiseHost
 	current.TestURL = request.TestURL
+	if request.EgressPortMin != 0 || request.EgressPortMax != 0 {
+		current.EgressPortMin = request.EgressPortMin
+		current.EgressPortMax = request.EgressPortMax
+	}
 	if err := h.Settings.Put(r.Context(), current); err != nil {
 		writeError(w, err)
 		return

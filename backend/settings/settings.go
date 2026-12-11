@@ -19,6 +19,8 @@ import (
 type Settings struct {
 	AdvertiseHost string `json:"advertise_host"`
 	TestURL       string `json:"test_url"`
+	EgressPortMin int    `json:"egress_port_min"`
+	EgressPortMax int    `json:"egress_port_max"`
 }
 
 type Store interface {
@@ -29,10 +31,13 @@ type Store interface {
 type Service struct {
 	repo           Store
 	defaultTestURL string
+	defaultMinPort int
+	defaultMaxPort int
 }
 
-func NewService(repo Store, defaultTestURL string) *Service {
-	return &Service{repo: repo, defaultTestURL: defaultTestURL}
+func NewService(repo Store, defaultTestURL string, defaultMinPort, defaultMaxPort int) *Service {
+	return &Service{repo: repo, defaultTestURL: defaultTestURL,
+		defaultMinPort: defaultMinPort, defaultMaxPort: defaultMaxPort}
 }
 
 func (s *Service) Get(ctx context.Context) (Settings, error) {
@@ -42,6 +47,12 @@ func (s *Service) Get(ctx context.Context) (Settings, error) {
 	}
 	if value.TestURL == "" {
 		value.TestURL = s.defaultTestURL
+	}
+	if value.EgressPortMin == 0 {
+		value.EgressPortMin = s.defaultMinPort
+	}
+	if value.EgressPortMax == 0 {
+		value.EgressPortMax = s.defaultMaxPort
 	}
 	return value, nil
 }
@@ -58,6 +69,18 @@ func (s *Service) Put(ctx context.Context, value Settings) error {
 	parsed, err := url.Parse(value.TestURL)
 	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
 		return apperr.New(apperr.InvalidRequest, "test_url: 必须是有效的 http 或 https URL")
+	}
+	// A zero range keeps the stored one so older callers that only update
+	// advertise_host/test_url never wipe the configured port range.
+	if value.EgressPortMin == 0 && value.EgressPortMax == 0 {
+		current, getErr := s.Get(ctx)
+		if getErr != nil {
+			return getErr
+		}
+		value.EgressPortMin, value.EgressPortMax = current.EgressPortMin, current.EgressPortMax
+	}
+	if value.EgressPortMin < 1 || value.EgressPortMax > 65535 || value.EgressPortMin > value.EgressPortMax {
+		return apperr.New(apperr.InvalidRequest, "port_range: 端口区间无效（需 1 ≤ 起始 ≤ 结束 ≤ 65535）")
 	}
 	return s.repo.Put(ctx, value)
 }

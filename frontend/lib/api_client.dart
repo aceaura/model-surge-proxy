@@ -451,11 +451,18 @@ class ApiClient {
   Future<RuntimeSettings> updateRuntimeSettings({
     required String advertiseHost,
     required String testUrl,
+    int? portMin,
+    int? portMax,
   }) async {
     final body = await _send(
       'PUT',
       '/admin/settings',
-      body: {'advertise_host': advertiseHost, 'test_url': testUrl},
+      body: {
+        'advertise_host': advertiseHost,
+        'test_url': testUrl,
+        'egress_port_min': ?portMin,
+        'egress_port_max': ?portMax,
+      },
     );
     return RuntimeSettings.fromJson(body);
   }

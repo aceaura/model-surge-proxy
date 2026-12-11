@@ -40,8 +40,10 @@ class _SettingsPageState extends State<SettingsPage> {
   late final TextEditingController _adminKey = TextEditingController(
     text: widget.initial.adminKey,
   );
-  final _advertiseHost = TextEditingController();
-  final _testUrl = TextEditingController();
+  final _portMin = TextEditingController();
+  final _portMax = TextEditingController();
+  String _savedAdvertiseHost = '';
+  String _savedTestUrl = '';
 
   bool _busy = false;
   bool _revealKey = false;
@@ -71,8 +73,8 @@ class _SettingsPageState extends State<SettingsPage> {
   void dispose() {
     _baseUrl.dispose();
     _adminKey.dispose();
-    _advertiseHost.dispose();
-    _testUrl.dispose();
+    _portMin.dispose();
+    _portMax.dispose();
     super.dispose();
   }
 
@@ -142,8 +144,10 @@ class _SettingsPageState extends State<SettingsPage> {
       final settings = await widget.client!.getRuntimeSettings();
       if (!mounted) return;
       setState(() {
-        _advertiseHost.text = settings.advertiseHost;
-        _testUrl.text = settings.testUrl;
+        _portMin.text = '${settings.portMin}';
+        _portMax.text = '${settings.portMax}';
+        _savedAdvertiseHost = settings.advertiseHost;
+        _savedTestUrl = settings.testUrl;
         _runtimeLoading = false;
       });
     } catch (error) {
@@ -157,25 +161,19 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _saveRuntime() async {
-    final host = _advertiseHost.text.trim();
-    final testUrl = _testUrl.text.trim();
-    String? validation;
-    if (RegExp(r'\s').hasMatch(host) ||
-        RegExp(r'[/ ?#@]').hasMatch(host) ||
-        RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*://').hasMatch(host)) {
-      validation = '公布主机只能填写主机名或 IP，不能包含 scheme、路径或凭据';
-    }
-    if (testUrl.isNotEmpty) {
-      final uri = Uri.tryParse(testUrl);
-      if (uri == null ||
-          !(uri.scheme == 'http' || uri.scheme == 'https') ||
-          uri.host.isEmpty) {
-        validation = '测试 URL 必须是有效的 http:// 或 https:// 地址';
-      }
-    }
-    if (validation != null) {
+    final minPort = int.tryParse(_portMin.text.trim());
+    final maxPort = int.tryParse(_portMax.text.trim());
+    if (minPort == null ||
+        maxPort == null ||
+        minPort < 1 ||
+        maxPort > 65535 ||
+        minPort > maxPort) {
       setState(() {
-        _runtimeError = ValidationException('invalid_request', validation!, 400);
+        _runtimeError = ValidationException(
+          'invalid_request',
+          '端口范围无效：需 1 ≤ 起始端口 ≤ 结束端口 ≤ 65535',
+          400,
+        );
       });
       return;
     }
@@ -185,14 +183,16 @@ class _SettingsPageState extends State<SettingsPage> {
     });
     try {
       final saved = await widget.client!.updateRuntimeSettings(
-        advertiseHost: host,
-        testUrl: testUrl,
+        advertiseHost: _savedAdvertiseHost,
+        testUrl: _savedTestUrl,
+        portMin: minPort,
+        portMax: maxPort,
       );
       if (!mounted) return;
       setState(() {
-        _advertiseHost.text = saved.advertiseHost;
-        _testUrl.text = saved.testUrl;
-        _probeResult = '运行设置已保存';
+        _portMin.text = '${saved.portMin}';
+        _portMax.text = '${saved.portMax}';
+        _probeResult = '代理设置已保存';
       });
     } catch (error) {
       if (mounted) setState(() => _runtimeError = error);
@@ -290,8 +290,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 const SizedBox(height: 14),
                 CollapsibleSection(
                   icon: Icons.tune_outlined,
-                  title: '运行设置',
-                  subtitle: '接入地址公布主机与出口测试 URL',
+                  title: '代理设置',
+                  subtitle: '出口监听端口的分配范围',
                   initiallyExpanded: true,
                   child: _runtimeFields(),
                 ),
@@ -400,30 +400,44 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(height: 12),
         ],
-        LabeledField(
-          label: '公布主机（advertise_host）',
-          hint: '复制接入地址时使用；填写其他客户端可达的主机名或 IP',
-          child: TextField(
-            key: const ValueKey('settings-advertise-host'),
-            controller: _advertiseHost,
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-              hintText: 'proxy.example.com',
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: LabeledField(
+                label: '起始端口',
+                child: TextField(
+                  key: const ValueKey('settings-port-min'),
+                  controller: _portMin,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(),
+                    hintText: '17890',
+                  ),
+                ),
+              ),
             ),
-          ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: LabeledField(
+                label: '结束端口',
+                child: TextField(
+                  key: const ValueKey('settings-port-max'),
+                  controller: _portMax,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(),
+                    hintText: '17999',
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 18),
-        LabeledField(
-          label: '测试 URL（test_url）',
-          hint: '节点测速与出口 HTTP/SOCKS5 测试共同使用',
-          child: TextField(
-            key: const ValueKey('settings-test-url'),
-            controller: _testUrl,
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-              hintText: 'https://www.gstatic.com/generate_204',
-            ),
-          ),
+        const SizedBox(height: 8),
+        Text(
+          '新建出口在此范围内分配监听端口；已有出口不受影响。公布主机与测试 URL 可通过管理 API 调整。',
+          style: TextStyle(fontSize: 12, color: context.tokens.faint),
         ),
         const SizedBox(height: 18),
         Row(
@@ -439,7 +453,7 @@ class _SettingsPageState extends State<SettingsPage> {
               key: const ValueKey('settings-runtime-save'),
               busy: _runtimeSaving,
               onPressed: widget.client == null ? null : _saveRuntime,
-              child: const Text('保存运行设置'),
+              child: const Text('保存代理设置'),
             ),
           ],
         ),
