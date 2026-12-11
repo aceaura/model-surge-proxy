@@ -4,7 +4,6 @@ import '../api_client.dart';
 import '../settings_store.dart';
 import '../theme.dart';
 import '../ui/collapsible_section.dart';
-import '../ui/confirm_dialog.dart';
 import '../ui/feedback.dart';
 import '../ui/form_page.dart';
 import '../ui/page_header.dart';
@@ -190,36 +189,13 @@ class _SettingsPageState extends State<SettingsPage> {
         portMax: maxPort,
       );
       if (!mounted) return;
+      final migrated = await widget.client!.reassignEgressPorts();
+      if (!mounted) return;
       setState(() {
         _portMin.text = '${saved.portMin}';
         _portMax.text = '${saved.portMax}';
-        _probeResult = '服务设置已保存';
+        _probeResult = migrated > 0 ? '设置已应用，迁移 $migrated 个出口' : '设置已应用';
       });
-    } catch (error) {
-      if (mounted) setState(() => _runtimeError = error);
-    } finally {
-      if (mounted) setState(() => _runtimeSaving = false);
-    }
-  }
-
-  Future<void> _reassignPorts() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => const ConfirmDialog(
-        title: '迁移所有出口到新范围？',
-        message: '所有现存出口将按已保存的端口范围重新分配并重建监听，旧接入地址立即失效。',
-        confirmLabel: '确认迁移',
-      ),
-    );
-    if (confirmed != true) return;
-    setState(() {
-      _runtimeSaving = true;
-      _runtimeError = null;
-    });
-    try {
-      final count = await widget.client!.reassignEgressPorts();
-      if (!mounted) return;
-      setState(() => _probeResult = '已迁移 $count 个出口到新范围');
     } catch (error) {
       if (mounted) setState(() => _runtimeError = error);
     } finally {
@@ -462,7 +438,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         const SizedBox(height: 8),
         Text(
-          '新建出口在此范围内分配监听端口；已有出口不受影响。公布主机与测试 URL 可通过管理 API 调整。',
+          '新建出口在此范围内分配监听端口。应用设置会保存范围并把已有出口迁移到新范围，旧接入地址立即失效。',
           style: TextStyle(fontSize: 12, color: context.tokens.faint),
         ),
         const SizedBox(height: 18),
@@ -475,17 +451,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: const Text('重新加载'),
               ),
             const Spacer(),
-            OutlinedButton(
-              key: const ValueKey('settings-reassign-ports'),
-              onPressed: widget.client == null ? null : _reassignPorts,
-              child: const Text('迁移已有出口'),
-            ),
-            const SizedBox(width: 8),
             BusyButton(
               key: const ValueKey('settings-runtime-save'),
               busy: _runtimeSaving,
               onPressed: widget.client == null ? null : _saveRuntime,
-              child: const Text('保存服务设置'),
+              child: const Text('应用设置'),
             ),
           ],
         ),

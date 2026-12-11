@@ -60,10 +60,10 @@ void main() {
     expect(putBody!['egress_port_max'], 18010);
     expect(putBody!['advertise_host'], 'proxy.example.com');
     expect(putBody!['test_url'], 'http://test.local/204');
-    expect(find.text('服务设置已保存'), findsOneWidget);
+    expect(find.text('设置已应用'), findsOneWidget);
   });
 
-  testWidgets('reassign ports asks for confirmation and calls the route', (
+  testWidgets('apply settings saves range and migrates existing egresses', (
     tester,
   ) async {
     var reassigns = 0;
@@ -93,13 +93,11 @@ void main() {
       ),
     );
 
-    await tester.tap(find.byKey(const ValueKey('settings-reassign-ports')));
-    await tester.pumpAndSettle();
-    expect(find.text('迁移所有出口到新范围？'), findsOneWidget);
-    await tester.tap(find.text('确认迁移'));
+    expect(find.text('应用设置'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('settings-runtime-save')));
     await tester.pumpAndSettle();
 
     expect(reassigns, 1);
-    expect(find.text('已迁移 2 个出口到新范围'), findsOneWidget);
+    expect(find.text('设置已应用，迁移 2 个出口'), findsOneWidget);
   });
 }
