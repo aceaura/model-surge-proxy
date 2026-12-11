@@ -272,3 +272,5 @@ func TestLogsValidationAndCursor(t *testing.T) {
 		}
 	}
 }
+
+func (f *fakeEgresses) ReassignPorts(context.Context) (int, error) { return 1, f.err }

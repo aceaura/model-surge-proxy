@@ -28,6 +28,8 @@ type Store interface {
 	Update(context.Context, Egress) (Egress, error)
 	Delete(context.Context, string) error
 	SaveTest(context.Context, string, TestResult) error
+	ReassignPorts(context.Context, int, int) (map[string]int, map[string]int, error)
+	RestorePorts(context.Context, map[string]int) error
 }
 
 type SubscriptionStore interface {
@@ -181,6 +183,50 @@ func (s *Service) Create(ctx context.Context, value Egress) (View, error) {
 		return View{}, redactedDomain(err, created.Password)
 	}
 	return s.view(created), nil
+}
+
+// ReassignPorts migrates every existing egress into the currently saved port
+// range and rebuilds listeners. Old endpoints stop working immediately; a
+// failed kernel apply rolls both the database and in-memory state back.
+func (s *Service) ReassignPorts(ctx context.Context) (int, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	if err := s.ensureLoaded(ctx); err != nil {
+		return 0, err
+	}
+	configured, err := s.settings.Get(ctx)
+	if err != nil {
+		return 0, err
+	}
+	previous, assigned, err := s.repo.ReassignPorts(ctx, configured.EgressPortMin, configured.EgressPortMax)
+	if err != nil {
+		return 0, err
+	}
+	s.setPorts(assigned)
+	if err := s.applyLocked(ctx); err != nil {
+		s.setPorts(previous)
+		rollbackCtx, cancel := rollbackContext(ctx)
+		restoreErr := s.repo.RestorePorts(rollbackCtx, previous)
+		rollbackApplyErr := s.applyLocked(rollbackCtx)
+		cancel()
+		rollbackFailure("reassign ports", restoreErr)
+		rollbackFailure("reassign ports", rollbackApplyErr)
+		return 0, err
+	}
+	return len(assigned), nil
+}
+
+func (s *Service) setPorts(ports map[string]int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, port := range ports {
+		value, ok := s.byID[id]
+		if !ok {
+			continue
+		}
+		value.ListenPort = port
+		s.byID[id] = value
+	}
 }
 
 func (s *Service) Update(ctx context.Context, id string, patch Patch) (View, error) {

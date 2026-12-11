@@ -443,6 +443,11 @@ class ApiClient {
     return (entries, _readNext(body['next']));
   }
 
+  Future<int> reassignEgressPorts() async {
+    final body = await _send('POST', '/admin/egresses/reassign-ports');
+    return _readNext(body['reassigned']);
+  }
+
   Future<RuntimeSettings> getRuntimeSettings() async {
     final body = await _send('GET', '/admin/settings');
     return RuntimeSettings.fromJson(body);

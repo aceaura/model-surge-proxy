@@ -99,3 +99,14 @@ func (h handler) egressEndpoint(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, endpoint)
 }
+
+// reassignEgressPorts migrates all existing egresses into the saved port
+// range. Old endpoints stop working once listeners are rebuilt.
+func (h handler) reassignEgressPorts(w http.ResponseWriter, r *http.Request) {
+	reassigned, err := h.Egresses.ReassignPorts(r.Context())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"reassigned": reassigned})
+}

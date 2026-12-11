@@ -131,6 +131,107 @@ func AllocatePort(ctx context.Context, tx pgx.Tx, minPort, maxPort int) (int, er
 	return port, nil
 }
 
+// ReassignPorts moves every egress into the given range in stable creation
+// order and returns previous/assigned ports keyed by egress ID. Candidates
+// exclude ports held by any egress, so a same-range reshuffle can report
+// exhaustion; migrating into a fresh range is the intended use.
+func (r *Repo) ReassignPorts(ctx context.Context, minPort, maxPort int) (map[string]int, map[string]int, error) {
+	if minPort < 1 || maxPort > 65535 || minPort > maxPort {
+		return nil, nil, apperr.New(apperr.InvalidRequest, "port_range: 端口区间无效")
+	}
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, nil, apperr.Wrap(apperr.StorageError, "begin port reassignment", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(1919250478)`); err != nil {
+		return nil, nil, apperr.Wrap(apperr.StorageError, "lock egress port allocation", err)
+	}
+	rows, err := tx.Query(ctx, `SELECT id, listen_port FROM egresses ORDER BY created_at, id`)
+	if err != nil {
+		return nil, nil, apperr.Wrap(apperr.StorageError, "list egress ports", err)
+	}
+	type row struct {
+		id   string
+		port int
+	}
+	egresses := []row{}
+	for rows.Next() {
+		var item row
+		if err := rows.Scan(&item.id, &item.port); err != nil {
+			rows.Close()
+			return nil, nil, apperr.Wrap(apperr.StorageError, "scan egress port", err)
+		}
+		egresses = append(egresses, item)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, nil, apperr.Wrap(apperr.StorageError, "list egress ports", err)
+	}
+	previous := map[string]int{}
+	assigned := map[string]int{}
+	if len(egresses) == 0 {
+		return previous, assigned, tx.Commit(ctx)
+	}
+	freeRows, err := tx.Query(ctx, `SELECT candidate FROM generate_series($1::int,$2::int) AS candidate
+		WHERE NOT EXISTS (SELECT 1 FROM egresses WHERE listen_port=candidate) ORDER BY candidate`, minPort, maxPort)
+	if err != nil {
+		return nil, nil, apperr.Wrap(apperr.StorageError, "list free ports", err)
+	}
+	free := []int{}
+	for freeRows.Next() {
+		var port int
+		if err := freeRows.Scan(&port); err != nil {
+			freeRows.Close()
+			return nil, nil, apperr.Wrap(apperr.StorageError, "scan free port", err)
+		}
+		free = append(free, port)
+	}
+	freeRows.Close()
+	if err := freeRows.Err(); err != nil {
+		return nil, nil, apperr.Wrap(apperr.StorageError, "list free ports", err)
+	}
+	if len(free) < len(egresses) {
+		return nil, nil, apperr.New(apperr.InvalidRequest, "port_range: 范围内空闲端口不足，无法迁移全部出口")
+	}
+	for i, item := range egresses {
+		port := free[i]
+		if _, err := tx.Exec(ctx, `UPDATE egresses SET listen_port=$1, updated_at=now() WHERE id=$2`, port, item.id); err != nil {
+			return nil, nil, apperr.Wrap(apperr.StorageError, "reassign egress port", err)
+		}
+		previous[item.id] = item.port
+		assigned[item.id] = port
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, nil, apperr.Wrap(apperr.StorageError, "commit port reassignment", err)
+	}
+	return previous, assigned, nil
+}
+
+// RestorePorts rolls back a ReassignPorts call after a failed kernel apply.
+func (r *Repo) RestorePorts(ctx context.Context, previous map[string]int) error {
+	if len(previous) == 0 {
+		return nil
+	}
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return apperr.Wrap(apperr.StorageError, "begin port restore", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(1919250478)`); err != nil {
+		return apperr.Wrap(apperr.StorageError, "lock egress port allocation", err)
+	}
+	for id, port := range previous {
+		if _, err := tx.Exec(ctx, `UPDATE egresses SET listen_port=$1 WHERE id=$2`, port, id); err != nil {
+			return apperr.Wrap(apperr.StorageError, "restore egress port", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return apperr.Wrap(apperr.StorageError, "commit port restore", err)
+	}
+	return nil
+}
+
 // Insert restores an exact row after a failed reconciliation, whether the row
 // was deleted or updated. Normal callers must use Create so listen ports remain
 // transactionally allocated.

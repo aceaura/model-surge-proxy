@@ -4,6 +4,7 @@ import '../api_client.dart';
 import '../settings_store.dart';
 import '../theme.dart';
 import '../ui/collapsible_section.dart';
+import '../ui/confirm_dialog.dart';
 import '../ui/feedback.dart';
 import '../ui/form_page.dart';
 import '../ui/page_header.dart';
@@ -194,6 +195,31 @@ class _SettingsPageState extends State<SettingsPage> {
         _portMax.text = '${saved.portMax}';
         _probeResult = '服务设置已保存';
       });
+    } catch (error) {
+      if (mounted) setState(() => _runtimeError = error);
+    } finally {
+      if (mounted) setState(() => _runtimeSaving = false);
+    }
+  }
+
+  Future<void> _reassignPorts() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => const ConfirmDialog(
+        title: '迁移所有出口到新范围？',
+        message: '所有现存出口将按已保存的端口范围重新分配并重建监听，旧接入地址立即失效。',
+        confirmLabel: '确认迁移',
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() {
+      _runtimeSaving = true;
+      _runtimeError = null;
+    });
+    try {
+      final count = await widget.client!.reassignEgressPorts();
+      if (!mounted) return;
+      setState(() => _probeResult = '已迁移 $count 个出口到新范围');
     } catch (error) {
       if (mounted) setState(() => _runtimeError = error);
     } finally {
@@ -449,6 +475,12 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: const Text('重新加载'),
               ),
             const Spacer(),
+            OutlinedButton(
+              key: const ValueKey('settings-reassign-ports'),
+              onPressed: widget.client == null ? null : _reassignPorts,
+              child: const Text('迁移已有出口'),
+            ),
+            const SizedBox(width: 8),
             BusyButton(
               key: const ValueKey('settings-runtime-save'),
               busy: _runtimeSaving,

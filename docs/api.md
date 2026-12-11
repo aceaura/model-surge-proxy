@@ -123,6 +123,14 @@ Authorization: Bearer <MSP_ADMIN_KEY>
 
 只有 `reveal=true` 会返回真实密码。`advertise_host` 为空时使用 `127.0.0.1`；供其他机器或容器使用前应设置该值。
 
+### `POST /admin/egresses/reassign-ports`
+
+把全部现存出口按已保存的端口范围重新分配并重建监听，旧接入地址立即失效；内核应用失败时数据库与内存态一并回滚。候选端口排除所有现存占用，因此同段重排可能报空闲不足，迁移到新区间为预期用法。
+
+```json
+{"reassigned":3}
+```
+
 ## 日志
 
 ### `GET /admin/logs?after=0&level=warn&source=kernel&limit=200`

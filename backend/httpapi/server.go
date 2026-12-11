@@ -44,6 +44,7 @@ type Egresses interface {
 	Delete(context.Context, string) error
 	Test(context.Context, string) (egress.TestResult, error)
 	Endpoint(context.Context, string, bool) (egress.Endpoint, error)
+	ReassignPorts(context.Context) (int, error)
 }
 
 type Settings interface {
@@ -84,6 +85,7 @@ func NewServer(deps Deps) http.Handler {
 	admin.HandleFunc("POST /admin/subscriptions/{id}/delay", h.delayNodes)
 	admin.HandleFunc("GET /admin/egresses", h.listEgresses)
 	admin.HandleFunc("POST /admin/egresses", h.createEgress)
+	admin.HandleFunc("POST /admin/egresses/reassign-ports", h.reassignEgressPorts)
 	admin.HandleFunc("GET /admin/egresses/{id}", h.getEgress)
 	admin.HandleFunc("PUT /admin/egresses/{id}", h.updateEgress)
 	admin.HandleFunc("DELETE /admin/egresses/{id}", h.deleteEgress)

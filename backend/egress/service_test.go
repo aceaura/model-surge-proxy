@@ -416,3 +416,67 @@ func TestCredentialsAndValidation(t *testing.T) {
 		}
 	}
 }
+
+func (m *memoryEgressStore) ReassignPorts(_ context.Context, minPort, maxPort int) (map[string]int, map[string]int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	used := map[int]bool{}
+	for _, value := range m.values {
+		used[value.ListenPort] = true
+	}
+	previous := map[string]int{}
+	assigned := map[string]int{}
+	next := minPort
+	for id, value := range m.values {
+		for next <= maxPort && used[next] {
+			next++
+		}
+		if next > maxPort {
+			return nil, nil, apperr.New(apperr.InvalidRequest, "port_range: 范围内空闲端口不足，无法迁移全部出口")
+		}
+		previous[id] = value.ListenPort
+		value.ListenPort = next
+		m.values[id] = value
+		assigned[id] = next
+		used[next] = true
+		next++
+	}
+	return previous, assigned, nil
+}
+
+func (m *memoryEgressStore) RestorePorts(_ context.Context, previous map[string]int) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, port := range previous {
+		value := m.values[id]
+		value.ListenPort = port
+		m.values[id] = value
+	}
+	return nil
+}
+
+func TestReassignPortsMigratesExistingEgress(t *testing.T) {
+	service, _, _ := newTestService(t)
+	ctx := context.Background()
+	created, err := service.Create(ctx, validEgress())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.ListenPort != 17890 {
+		t.Fatalf("initial port = %d", created.ListenPort)
+	}
+	reassigned, err := service.ReassignPorts(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reassigned != 1 {
+		t.Fatalf("reassigned = %d", reassigned)
+	}
+	view, err := service.Get(ctx, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.ListenPort == 17890 {
+		t.Fatal("egress port must move to a free port within the range")
+	}
+}
