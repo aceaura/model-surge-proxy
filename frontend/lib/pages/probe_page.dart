@@ -35,20 +35,14 @@ class _ProbePageState extends State<ProbePage> {
     (name: 'Google', icon: Icons.search, url: 'https://www.google.com'),
     (name: 'YouTube', icon: Icons.play_arrow_outlined, url: 'https://www.youtube.com'),
   ];
-  static const _speedUrlDefault =
-      'https://speed.cloudflare.com/__down?bytes=10000000';
-
   final _siteResults = <String, SiteCheckResult>{};
   final _siteBusy = <String>{};
   final _customUrl = TextEditingController();
-  final _speedUrl = TextEditingController(text: _speedUrlDefault);
   SiteCheckResult? _customResult;
   bool _customBusy = false;
   GeoInfo? _geo;
   bool _geoBusy = false;
   bool _revealIp = false;
-  SiteCheckResult? _speed;
-  bool _speedBusy = false;
 
   @override
   void initState() {
@@ -65,7 +59,6 @@ class _ProbePageState extends State<ProbePage> {
   @override
   void dispose() {
     _customUrl.dispose();
-    _speedUrl.dispose();
     super.dispose();
   }
 
@@ -92,7 +85,6 @@ class _ProbePageState extends State<ProbePage> {
       _siteResults.clear();
       _customResult = null;
       _geo = null;
-      _speed = null;
     });
   }
 
@@ -159,26 +151,6 @@ class _ProbePageState extends State<ProbePage> {
     }
   }
 
-  Future<void> _checkSpeed() async {
-    if (_egressId.isEmpty) return;
-    final url = _speedUrl.text.trim();
-    if (url.isEmpty) return;
-    setState(() {
-      _speedBusy = true;
-      _speed = null;
-    });
-    try {
-      final result = await widget.client.checkEgressSpeed(_egressId, url);
-      if (mounted) setState(() => _speed = result);
-    } catch (error) {
-      if (mounted) {
-        setState(() => _speed = SiteCheckResult(error: describeError(error)));
-      }
-    } finally {
-      if (mounted) setState(() => _speedBusy = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
@@ -214,7 +186,7 @@ class _ProbePageState extends State<ProbePage> {
           child: egresses.isEmpty
               ? Center(
                   child: Text(
-                    '还没有出口。先在“出口”页创建出口，再测试其网站可达性、IP 与网速。',
+                    '还没有出口。先在“出口”页创建出口，再测试其网站可达性与公网 IP。',
                     style: TextStyle(color: t.faint),
                   ),
                 )
@@ -224,8 +196,6 @@ class _ProbePageState extends State<ProbePage> {
                     _siteCard(t),
                     const SizedBox(height: 14),
                     _geoCard(t),
-                    const SizedBox(height: 14),
-                    _speedCard(t),
                   ],
                 ),
         ),
@@ -480,65 +450,5 @@ class _ProbePageState extends State<ProbePage> {
         ],
       ),
     );
-  }
-
-  Widget _speedCard(AppTokens t) {
-    return _cardShell(
-      icon: Icons.speed_outlined,
-      title: '网速测试',
-      trailing: [
-        FilledButton.icon(
-          key: const ValueKey('probe-speed-check'),
-          onPressed: _speedBusy ? null : _checkSpeed,
-          icon: const Icon(Icons.download_outlined, size: 15),
-          label: Text(_speedBusy ? '测速中…' : '开始测速'),
-        ),
-      ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TextField(
-            key: const ValueKey('probe-speed-url'),
-            controller: _speedUrl,
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-              isDense: true,
-              labelText: '测速文件 URL',
-              hintText: '大文件下载地址，按下载 10 MB 上限计算平均速率',
-            ),
-          ),
-          const SizedBox(height: 12),
-          _speedResult(t),
-        ],
-      ),
-    );
-  }
-
-  Widget _speedResult(AppTokens t) {
-    final result = _speed;
-    return _speedBusy
-          ? Row(
-              children: [
-                const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                const SizedBox(width: 10),
-                Text('经当前出口下载 10 MB 测试文件…', style: TextStyle(fontSize: 12.5, color: t.dim)),
-              ],
-            )
-          : result == null
-          ? Text('通过 Cloudflare 测速端点下载 10 MB，计算平均下行速率。', style: TextStyle(fontSize: 12.5, color: t.faint))
-          : result.ok
-          ? Row(
-              children: [
-                Icon(Icons.check_circle, size: 16, color: t.success),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '下载 ${formatBytes(result.bytes)} · 耗时 ${(result.durationMs / 1000).toStringAsFixed(1)} s · 平均 ${(result.speedBps / (1 << 20)).toStringAsFixed(2)} MB/s',
-                    style: TextStyle(fontSize: 13, color: t.ink),
-                  ),
-                ),
-              ],
-            )
-          : Text(result.error.isEmpty ? '测速失败' : result.error, style: TextStyle(color: t.warnInk));
   }
 }

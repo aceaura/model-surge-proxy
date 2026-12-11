@@ -29,16 +29,6 @@ ApiClient _client() {
           'lon': -118.24,
         });
       }
-      if (body['kind'] == 'speed') {
-        return jsonResponse({
-          'ok': true,
-          'status_code': 200,
-          'latency_ms': 200,
-          'bytes': 10485760,
-          'duration_ms': 2000,
-          'speed_bps': 5242880,
-        });
-      }
       return jsonResponse({
         'ok': true,
         'status_code': 200,
@@ -87,12 +77,5 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('probe-ip-eye')));
     await tester.pumpAndSettle();
     expect(find.text('203.0.113.9'), findsOneWidget);
-  });
-
-  testWidgets('speed check reports average throughput', (tester) async {
-    await pumpPage(tester, ProbePage(client: _client(), onOpenSettings: () {}));
-    await tester.tap(find.byKey(const ValueKey('probe-speed-check')));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('平均 5.00 MB/s'), findsOneWidget);
   });
 }

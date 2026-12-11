@@ -457,16 +457,6 @@ class ApiClient {
     return SiteCheckResult.fromJson(body);
   }
 
-  Future<SiteCheckResult> checkEgressSpeed(String id, String url) async {
-    final body = await _send(
-      'POST',
-      '/admin/egresses/${Uri.encodeComponent(id)}/check',
-      body: {'kind': 'speed', 'url': url},
-      timeout: const Duration(seconds: 90),
-    );
-    return SiteCheckResult.fromJson(body);
-  }
-
   Future<GeoInfo> checkEgressGeo(String id) async {
     final body = await _send(
       'POST',
