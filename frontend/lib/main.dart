@@ -4,6 +4,7 @@ import 'package:window_manager/window_manager.dart';
 import 'api_client.dart';
 import 'pages/egresses_page.dart';
 import 'pages/logs_page.dart';
+import 'pages/probe_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/subscriptions_page.dart';
 import 'pages/usage_page.dart';
@@ -152,6 +153,16 @@ class _AdminShellState extends State<AdminShell> {
           onOpenSettings: _openSettings,
           onOpenSubscriptions: () => _onNav('subscriptions'),
           active: _page == 'egresses',
+        ),
+      ),
+      _NavItem(
+        'probe',
+        Icons.speed_outlined,
+        '测试',
+        () => ProbePage(
+          client: client,
+          onOpenSettings: _openSettings,
+          active: _page == 'probe',
         ),
       ),
       _NavItem(

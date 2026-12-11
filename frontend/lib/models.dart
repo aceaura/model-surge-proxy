@@ -331,6 +331,82 @@ class UsageEgressGroup {
       );
 }
 
+class SiteCheckResult {
+  const SiteCheckResult({
+    this.ok = false,
+    this.statusCode = 0,
+    this.latencyMs = 0,
+    this.bytes = 0,
+    this.durationMs = 0,
+    this.speedBps = 0,
+    this.error = '',
+  });
+
+  final bool ok;
+  final int statusCode;
+  final int latencyMs;
+  final int bytes;
+  final int durationMs;
+  final int speedBps;
+  final String error;
+
+  factory SiteCheckResult.fromJson(Map<String, dynamic> json) =>
+      SiteCheckResult(
+        ok: json['ok'] as bool? ?? false,
+        statusCode: _int(json['status_code']),
+        latencyMs: _int(json['latency_ms']),
+        bytes: _int(json['bytes']),
+        durationMs: _int(json['duration_ms']),
+        speedBps: _int(json['speed_bps']),
+        error: json['error'] as String? ?? '',
+      );
+}
+
+class GeoInfo {
+  const GeoInfo({
+    this.ok = false,
+    this.ip = '',
+    this.country = '',
+    this.countryCode = '',
+    this.isp = '',
+    this.org = '',
+    this.as = '',
+    this.location = '',
+    this.timezone = '',
+    this.lat = 0,
+    this.lon = 0,
+    this.error = '',
+  });
+
+  final bool ok;
+  final String ip;
+  final String country;
+  final String countryCode;
+  final String isp;
+  final String org;
+  final String as;
+  final String location;
+  final String timezone;
+  final double lat;
+  final double lon;
+  final String error;
+
+  factory GeoInfo.fromJson(Map<String, dynamic> json) => GeoInfo(
+    ok: json['ok'] as bool? ?? false,
+    ip: json['ip'] as String? ?? '',
+    country: json['country'] as String? ?? '',
+    countryCode: json['country_code'] as String? ?? '',
+    isp: json['isp'] as String? ?? '',
+    org: json['org'] as String? ?? '',
+    as: json['as'] as String? ?? '',
+    location: json['location'] as String? ?? '',
+    timezone: json['timezone'] as String? ?? '',
+    lat: (json['lat'] as num?)?.toDouble() ?? 0,
+    lon: (json['lon'] as num?)?.toDouble() ?? 0,
+    error: json['error'] as String? ?? '',
+  );
+}
+
 class LogEntry {
   const LogEntry({
     required this.seq,

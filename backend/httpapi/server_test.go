@@ -13,6 +13,7 @@ import (
 	"github.com/aceaura/model-surge-proxy/backend/apperr"
 	"github.com/aceaura/model-surge-proxy/backend/egress"
 	"github.com/aceaura/model-surge-proxy/backend/internal/testkit"
+	"github.com/aceaura/model-surge-proxy/backend/probe"
 	"github.com/aceaura/model-surge-proxy/backend/node"
 	"github.com/aceaura/model-surge-proxy/backend/ringlog"
 	"github.com/aceaura/model-surge-proxy/backend/settings"
@@ -274,3 +275,36 @@ func TestLogsValidationAndCursor(t *testing.T) {
 }
 
 func (f *fakeEgresses) ReassignPorts(context.Context) (int, error) { return 1, f.err }
+
+func (f *fakeEgresses) CheckTarget(context.Context, string, string, int64) (probe.FetchResult, error) {
+	return probe.FetchResult{OK: true, StatusCode: 200, LatencyMS: 42, Bytes: 1024, DurationMS: 50, SpeedBPS: 20480}, f.err
+}
+
+func (f *fakeEgresses) CheckGeo(context.Context, string) (egress.GeoInfo, error) {
+	return egress.GeoInfo{OK: true, IP: "203.0.113.9", Country: "United States", CountryCode: "US", Location: "Los Angeles, California"}, f.err
+}
+
+func TestCheckEgressKinds(t *testing.T) {
+	server := NewServer(Deps{AdminKey: "secret", Egresses: &fakeEgresses{}})
+	for _, tc := range []struct {
+		body     string
+		wantKey  string
+		wantCode int
+	}{
+		{`{"kind":"site","url":"https://example.com"}`, "latency_ms", http.StatusOK},
+		{`{"kind":"speed","url":"https://example.com/big"}`, "speed_bps", http.StatusOK},
+		{`{"kind":"geo"}`, "country", http.StatusOK},
+		{`{"kind":"bogus"}`, "error", http.StatusBadRequest},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/admin/egresses/egr_1/check", strings.NewReader(tc.body))
+		req.Header.Set("Authorization", "Bearer secret")
+		recorder := httptest.NewRecorder()
+		server.ServeHTTP(recorder, req)
+		if recorder.Code != tc.wantCode {
+			t.Fatalf("%s status %d: %s", tc.body, recorder.Code, recorder.Body)
+		}
+		if !strings.Contains(recorder.Body.String(), tc.wantKey) {
+			t.Fatalf("%s missing %q: %s", tc.body, tc.wantKey, recorder.Body)
+		}
+	}
+}

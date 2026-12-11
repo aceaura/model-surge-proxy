@@ -15,6 +15,7 @@ import (
 	"github.com/aceaura/model-surge-proxy/backend/egress"
 	"github.com/aceaura/model-surge-proxy/backend/kernel/engine"
 	"github.com/aceaura/model-surge-proxy/backend/node"
+	"github.com/aceaura/model-surge-proxy/backend/probe"
 	"github.com/aceaura/model-surge-proxy/backend/redact"
 	"github.com/aceaura/model-surge-proxy/backend/ringlog"
 	"github.com/aceaura/model-surge-proxy/backend/settings"
@@ -45,6 +46,8 @@ type Egresses interface {
 	Test(context.Context, string) (egress.TestResult, error)
 	Endpoint(context.Context, string, bool) (egress.Endpoint, error)
 	ReassignPorts(context.Context) (int, error)
+	CheckTarget(context.Context, string, string, int64) (probe.FetchResult, error)
+	CheckGeo(context.Context, string) (egress.GeoInfo, error)
 }
 
 type Settings interface {
@@ -85,6 +88,7 @@ func NewServer(deps Deps) http.Handler {
 	admin.HandleFunc("POST /admin/subscriptions/{id}/delay", h.delayNodes)
 	admin.HandleFunc("GET /admin/egresses", h.listEgresses)
 	admin.HandleFunc("POST /admin/egresses", h.createEgress)
+	admin.HandleFunc("POST /admin/egresses/{id}/check", h.checkEgress)
 	admin.HandleFunc("POST /admin/egresses/reassign-ports", h.reassignEgressPorts)
 	admin.HandleFunc("GET /admin/egresses/{id}", h.getEgress)
 	admin.HandleFunc("PUT /admin/egresses/{id}", h.updateEgress)

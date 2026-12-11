@@ -443,6 +443,40 @@ class ApiClient {
     return (entries, _readNext(body['next']));
   }
 
+  Future<SiteCheckResult> checkEgressSite(
+    String id,
+    String url, {
+    int? maxBytes,
+  }) async {
+    final body = await _send(
+      'POST',
+      '/admin/egresses/${Uri.encodeComponent(id)}/check',
+      body: {'kind': 'site', 'url': url, 'max_bytes': ?maxBytes},
+      timeout: const Duration(seconds: 40),
+    );
+    return SiteCheckResult.fromJson(body);
+  }
+
+  Future<SiteCheckResult> checkEgressSpeed(String id, String url) async {
+    final body = await _send(
+      'POST',
+      '/admin/egresses/${Uri.encodeComponent(id)}/check',
+      body: {'kind': 'speed', 'url': url},
+      timeout: const Duration(seconds: 90),
+    );
+    return SiteCheckResult.fromJson(body);
+  }
+
+  Future<GeoInfo> checkEgressGeo(String id) async {
+    final body = await _send(
+      'POST',
+      '/admin/egresses/${Uri.encodeComponent(id)}/check',
+      body: {'kind': 'geo'},
+      timeout: const Duration(seconds: 40),
+    );
+    return GeoInfo.fromJson(body);
+  }
+
   Future<int> reassignEgressPorts() async {
     final body = await _send('POST', '/admin/egresses/reassign-ports');
     return _readNext(body['reassigned']);

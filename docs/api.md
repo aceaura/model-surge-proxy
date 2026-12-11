@@ -131,6 +131,10 @@ Authorization: Bearer <MSP_ADMIN_KEY>
 {"reassigned":3}
 ```
 
+### `POST /admin/egresses/{id}/check`
+
+测试页按需探测，经该出口发出请求。`kind=site|speed` 时 `url` 必填（绝对 http/https，任意目的地属管理员经自有出口测试的预期用途），`max_bytes` 可选（默认 site 256 KB / speed 10 MB，上限 64 MB），返回 `{ok,status_code,latency_ms,bytes,duration_ms,speed_bps,error}`；`kind=geo` 经出口查询 ip-api.com，返回 `{ok,ip,country,country_code,isp,org,as,location,timezone,lat,lon,error}`。
+
 ## 日志
 
 ### `GET /admin/logs?after=0&level=warn&source=kernel&limit=200`

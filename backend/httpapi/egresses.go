@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 
+	"github.com/aceaura/model-surge-proxy/backend/apperr"
 	"github.com/aceaura/model-surge-proxy/backend/egress"
 )
 
@@ -109,4 +110,45 @@ func (h handler) reassignEgressPorts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"reassigned": reassigned})
+}
+
+// checkEgress runs an on-demand website/speed/geolocation probe through one
+// egress for the testing page. kind=site|speed returns the fetch metrics,
+// kind=geo returns public-IP geolocation.
+func (h handler) checkEgress(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Kind     string `json:"kind"`
+		URL      string `json:"url"`
+		MaxBytes int64  `json:"max_bytes"`
+	}
+	if !decodeBody(w, r, &request) {
+		return
+	}
+	id := r.PathValue("id")
+	switch request.Kind {
+	case "geo":
+		info, err := h.Egresses.CheckGeo(r.Context(), id)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, info)
+	case "", "site", "speed":
+		maxBytes := request.MaxBytes
+		if maxBytes == 0 {
+			if request.Kind == "speed" {
+				maxBytes = 10 << 20
+			} else {
+				maxBytes = 256 << 10
+			}
+		}
+		result, err := h.Egresses.CheckTarget(r.Context(), id, request.URL, maxBytes)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, result)
+	default:
+		writeCode(w, apperr.InvalidRequest, "kind must be site, speed or geo")
+	}
 }
