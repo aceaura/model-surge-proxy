@@ -213,83 +213,101 @@ class _SubscriptionsPageState extends State<SubscriptionsPage> {
         final autoCount = subscriptions.where((s) => s.autoUpdate).length;
         final errorCount =
             subscriptions.where((s) => s.lastError.isNotEmpty).length;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            PageHeader(
-              title: '订阅',
-              trailing: [
-                FilledButton.icon(
-                  key: const ValueKey('subscription-add'),
-                  onPressed: _add,
-                  icon: const Icon(Icons.add, size: 16),
-                  label: const Text('添加订阅'),
-                ),
-              ],
+        final header = PageHeader(
+          title: '订阅',
+          trailing: [
+            FilledButton.icon(
+              key: const ValueKey('subscription-add'),
+              onPressed: _add,
+              icon: const Icon(Icons.add, size: 16),
+              label: const Text('添加订阅'),
             ),
-            SummaryBand(
-              summary: '已配置 ${subscriptions.length} 个订阅',
-              stats: [
-                BandStat(
-                  label: '自动更新',
-                  count: autoCount,
-                  colorKey: '自动更新',
-                ),
-                BandStat(
-                  label: '手动更新',
-                  count: subscriptions.length - autoCount,
-                  colorKey: '手动更新',
-                ),
-                if (errorCount > 0)
-                  BandStat(
-                    label: '更新异常',
-                    count: errorCount,
-                    colorKey: '更新异常',
-                  ),
-              ],
-              searchHint: '搜索订阅名称或域名，空格分隔多关键字取交集',
-              controller: _searchController,
-              clickableStats: true,
-              onSearch: (v) => setState(() => _query = v),
+          ],
+        );
+        final band = SummaryBand(
+          summary: '已配置 ${subscriptions.length} 个订阅',
+          stats: [
+            BandStat(
+              label: '自动更新',
+              count: autoCount,
+              colorKey: '自动更新',
             ),
-            Expanded(
-              child: subscriptions.isEmpty
-                  ? Center(
-                      child: Column(
+            BandStat(
+              label: '手动更新',
+              count: subscriptions.length - autoCount,
+              colorKey: '手动更新',
+            ),
+            if (errorCount > 0)
+              BandStat(
+                label: '更新异常',
+                count: errorCount,
+                colorKey: '更新异常',
+              ),
+          ],
+          searchHint: '搜索订阅名称或域名，空格分隔多关键字取交集',
+          controller: _searchController,
+          clickableStats: true,
+          onSearch: (v) => setState(() => _query = v),
+        );
+        // 空态相对整个页面区域居中(含页头与摘要带占位),
+        // 只在剩余列表区居中会明显偏下。
+        if (subscriptions.isEmpty) {
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [header, band],
+              ),
+              Positioned.fill(
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.cloud_sync_outlined,
+                        size: 38,
+                        color: context.tokens.faint,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        '还没有订阅。添加后即可浏览节点并创建独立出口。',
+                        style: TextStyle(color: context.tokens.faint),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            Icons.cloud_sync_outlined,
-                            size: 38,
-                            color: context.tokens.faint,
+                          FilledButton.icon(
+                            onPressed: _add,
+                            icon: const Icon(Icons.add, size: 16),
+                            label: const Text('添加订阅'),
                           ),
-                          const SizedBox(height: 12),
-                          Text(
-                            '还没有订阅。添加后即可浏览节点并创建独立出口。',
-                            style: TextStyle(color: context.tokens.faint),
-                          ),
-                          const SizedBox(height: 16),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              FilledButton.icon(
-                                onPressed: _add,
-                                icon: const Icon(Icons.add, size: 16),
-                                label: const Text('添加订阅'),
-                              ),
-                              const SizedBox(width: 8),
-                              OutlinedButton.icon(
-                                key: const ValueKey('subscriptions-reload'),
-                                onPressed: _reload,
-                                icon: const Icon(Icons.refresh, size: 16),
-                                label: const Text('刷新列表'),
-                              ),
-                            ],
+                          const SizedBox(width: 8),
+                          OutlinedButton.icon(
+                            key: const ValueKey('subscriptions-reload'),
+                            onPressed: _reload,
+                            icon: const Icon(Icons.refresh, size: 16),
+                            label: const Text('刷新列表'),
                           ),
                         ],
                       ),
-                    )
-                  : visible.isEmpty
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            header,
+            band,
+            Expanded(
+              child: visible.isEmpty
                   ? Center(
                       child: Text(
                         '没有匹配的订阅。',

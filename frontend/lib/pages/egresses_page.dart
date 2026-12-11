@@ -304,49 +304,64 @@ class _EgressesPageState extends State<EgressesPage> {
           final label = _statusLabel(e);
           counts[label] = (counts[label] ?? 0) + 1;
         }
+        final header = PageHeader(
+          title: '出口',
+          trailing: [
+            FilledButton.icon(
+              key: const ValueKey('egress-add'),
+              onPressed: _add,
+              icon: const Icon(Icons.add, size: 16),
+              label: const Text('创建出口'),
+            ),
+          ],
+        );
+        final band = SummaryBand(
+          summary: '已配置 ${egresses.length} 个出口',
+          stats: [
+            for (final e in counts.entries)
+              BandStat(label: e.key, count: e.value, colorKey: e.key),
+          ],
+          searchHint: '搜索出口、订阅、节点或端口，空格分隔多关键字取交集',
+          controller: _searchController,
+          clickableStats: true,
+          onSearch: (v) => setState(() => _query = v),
+          trailing: IconButton(
+            key: const Key('toggle-disabled-egresses'),
+            tooltip: _hideDisabled ? '显示已停用出口' : '隐藏已停用出口',
+            icon: Icon(
+              _hideDisabled
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
+              size: 18,
+              color: context.tokens.faint,
+            ),
+            splashRadius: 18,
+            visualDensity: VisualDensity.compact,
+            onPressed: _toggleHideDisabled,
+          ),
+        );
+        // 空态相对整个页面区域居中(含页头与摘要带占位),
+        // 只在剩余列表区居中会明显偏下。
+        if (egresses.isEmpty) {
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [header, band],
+              ),
+              Positioned.fill(child: _empty()),
+            ],
+          );
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            PageHeader(
-              title: '出口',
-              trailing: [
-                FilledButton.icon(
-                  key: const ValueKey('egress-add'),
-                  onPressed: _add,
-                  icon: const Icon(Icons.add, size: 16),
-                  label: const Text('创建出口'),
-                ),
-              ],
-            ),
-            SummaryBand(
-              summary: '已配置 ${egresses.length} 个出口',
-              stats: [
-                for (final e in counts.entries)
-                  BandStat(label: e.key, count: e.value, colorKey: e.key),
-              ],
-              searchHint: '搜索出口、订阅、节点或端口，空格分隔多关键字取交集',
-              controller: _searchController,
-              clickableStats: true,
-              onSearch: (v) => setState(() => _query = v),
-              trailing: IconButton(
-                key: const Key('toggle-disabled-egresses'),
-                tooltip: _hideDisabled ? '显示已停用出口' : '隐藏已停用出口',
-                icon: Icon(
-                  _hideDisabled
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                  size: 18,
-                  color: context.tokens.faint,
-                ),
-                splashRadius: 18,
-                visualDensity: VisualDensity.compact,
-                onPressed: _toggleHideDisabled,
-              ),
-            ),
+            header,
+            band,
             Expanded(
-              child: egresses.isEmpty
-                  ? _empty()
-                  : visible.isEmpty
+              child: visible.isEmpty
                   ? Center(
                       child: Text(
                         '没有匹配的出口。',
