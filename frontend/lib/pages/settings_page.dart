@@ -192,7 +192,7 @@ class _SettingsPageState extends State<SettingsPage> {
       setState(() {
         _portMin.text = '${saved.portMin}';
         _portMax.text = '${saved.portMax}';
-        _probeResult = '代理设置已保存';
+        _probeResult = '服务设置已保存';
       });
     } catch (error) {
       if (mounted) setState(() => _runtimeError = error);
@@ -290,7 +290,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 const SizedBox(height: 14),
                 CollapsibleSection(
                   icon: Icons.tune_outlined,
-                  title: '代理设置',
+                  title: '服务',
                   subtitle: '出口监听端口的分配范围',
                   initiallyExpanded: true,
                   child: _runtimeFields(),
@@ -453,7 +453,7 @@ class _SettingsPageState extends State<SettingsPage> {
               key: const ValueKey('settings-runtime-save'),
               busy: _runtimeSaving,
               onPressed: widget.client == null ? null : _saveRuntime,
-              child: const Text('保存代理设置'),
+              child: const Text('保存服务设置'),
             ),
           ],
         ),

@@ -41,7 +41,7 @@ void main() {
         embedded: true,
       ),
     );
-    expect(find.text('代理设置'), findsOneWidget);
+    expect(find.text('服务'), findsOneWidget);
     expect(find.text('起始端口'), findsOneWidget);
 
     await tester.enterText(
@@ -60,6 +60,6 @@ void main() {
     expect(putBody!['egress_port_max'], 18010);
     expect(putBody!['advertise_host'], 'proxy.example.com');
     expect(putBody!['test_url'], 'http://test.local/204');
-    expect(find.text('代理设置已保存'), findsOneWidget);
+    expect(find.text('服务设置已保存'), findsOneWidget);
   });
 }
