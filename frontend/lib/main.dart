@@ -185,8 +185,7 @@ class _AdminShellState extends State<AdminShell> {
       ),
     ];
     final groups = [
-      _NavGroup('运行', items.sublist(0, 1)),
-      _NavGroup('网络', items.sublist(1, 3)),
+      _NavGroup('管理', items.sublist(0, 3)),
       _NavGroup('系统', items.sublist(3)),
     ];
     final current = items.firstWhere(
