@@ -167,6 +167,14 @@ Authorization: Bearer <MSP_ADMIN_KEY>
 {"egresses":[{"key":"egr_666b6ffe48f249a8","name":"e2e-egress","upload_bytes":231,"download_bytes":2178515,"total_bytes":2178746,"connections":3}]}
 ```
 
+### `GET /admin/usage/subscriptions`
+
+按订阅分组（经出口外键关联），供用量页「订阅统计」页签。仅现存出口可归属订阅，已删除出口的流量不计入任何分组。
+
+```json
+{"subscriptions":[{"key":"sub_ba9e8d60bd44dd7f","name":"demo","upload_bytes":231,"download_bytes":2178515,"total_bytes":2178746,"connections":3}]}
+```
+
 ## 设置
 
 ### `GET /admin/settings`

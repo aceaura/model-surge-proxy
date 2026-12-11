@@ -75,6 +75,20 @@ func (h handler) usageTrend(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"granularity": g, "buckets": buckets})
 }
 
+func (h handler) usageSubscriptions(w http.ResponseWriter, r *http.Request) {
+	f, err := usageFilter(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	groups, err := h.Usage.BySubscription(r.Context(), f)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"subscriptions": groups})
+}
+
 func (h handler) usageEgresses(w http.ResponseWriter, r *http.Request) {
 	f, err := usageFilter(r)
 	if err != nil {

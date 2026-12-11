@@ -149,6 +149,17 @@ func TestSubscriptionFilterScopesAllQueries(t *testing.T) {
 	if len(groups) != 1 || groups[0].Key != "egr_one" {
 		t.Fatalf("subscription groups mismatch: %#v", groups)
 	}
+
+	subGroups, err := repo.BySubscription(ctx, Filter{})
+	if err != nil {
+		t.Fatalf("by subscription: %v", err)
+	}
+	if len(subGroups) != 2 || subGroups[0].Key != "sub_2" || subGroups[0].UploadBytes != 900 {
+		t.Fatalf("expected sub_2 to lead by traffic: %#v", subGroups)
+	}
+	if subGroups[1].Key != "sub_1" || subGroups[1].Name != "One" || subGroups[1].TotalBytes != 100 {
+		t.Fatalf("sub_1 group mismatch: %#v", subGroups[1])
+	}
 }
 
 func TestByEgressJoinsNamesAndSortsByTotal(t *testing.T) {
@@ -185,5 +196,14 @@ func TestByEgressJoinsNamesAndSortsByTotal(t *testing.T) {
 	}
 	if groups[1].Key != "egr_named" || groups[1].Name != "Named" || groups[1].TotalBytes != 100 {
 		t.Fatalf("named egress mismatch: %#v", groups[1])
+	}
+
+	// Deleted egresses cannot be attributed to any subscription.
+	subGroups, err := repo.BySubscription(ctx, Filter{})
+	if err != nil {
+		t.Fatalf("by subscription: %v", err)
+	}
+	if len(subGroups) != 1 || subGroups[0].Key != "sub_1" || subGroups[0].TotalBytes != 100 {
+		t.Fatalf("deleted egress traffic must be excluded: %#v", subGroups)
 	}
 }

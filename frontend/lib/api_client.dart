@@ -198,6 +198,27 @@ class ApiClient {
         .toList();
   }
 
+  Future<List<UsageEgressGroup>> usageSubscriptions({
+    String egress = '',
+    String subscription = '',
+    DateTime? start,
+    DateTime? end,
+  }) async {
+    final body = await _send(
+      'GET',
+      '/admin/usage/subscriptions',
+      query: _usageQuery(
+        egress: egress,
+        subscription: subscription,
+        start: start,
+        end: end,
+      ),
+    );
+    return (body['subscriptions'] as List<dynamic>? ?? const [])
+        .map((item) => UsageEgressGroup.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
   Future<KernelStatus> getKernelStatus() async {
     final body = await _send('GET', '/admin/kernel/status');
     return KernelStatus.fromJson(body);

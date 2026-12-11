@@ -32,6 +32,11 @@ func (f *fakeUsage) ByEgress(_ context.Context, filter usage.Filter) ([]usage.Gr
 	return []usage.Group{{Key: "egr_a", Name: "A", TotalBytes: 30}}, nil
 }
 
+func (f *fakeUsage) BySubscription(_ context.Context, filter usage.Filter) ([]usage.Group, error) {
+	f.lastFilter = filter
+	return []usage.Group{{Key: "sub_a", Name: "SubA", TotalBytes: 60}}, nil
+}
+
 func usageRequest(t *testing.T, fake *fakeUsage, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	server := NewServer(Deps{AdminKey: "secret", Usage: fake})
@@ -96,6 +101,26 @@ func TestUsageTrendGranularityDefault(t *testing.T) {
 	}
 	if body.Granularity != "hour" || len(body.Buckets) != 1 {
 		t.Fatalf("unexpected trend body: %#v", body)
+	}
+}
+
+func TestUsageSubscriptionsResponseShape(t *testing.T) {
+	fake := &fakeUsage{}
+	recorder := usageRequest(t, fake, "/admin/usage/subscriptions?subscription=sub_a")
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", recorder.Code, recorder.Body)
+	}
+	var body struct {
+		Subscriptions []usage.Group `json:"subscriptions"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(body.Subscriptions) != 1 || body.Subscriptions[0].Key != "sub_a" {
+		t.Fatalf("unexpected body: %#v", body)
+	}
+	if fake.lastFilter.Subscription != "sub_a" {
+		t.Fatalf("subscription filter not propagated: %#v", fake.lastFilter)
 	}
 }
 

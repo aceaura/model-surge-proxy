@@ -38,6 +38,7 @@ typedef _UsageData = ({
   String granularity,
   List<UsageBucket> buckets,
   List<UsageEgressGroup> groups,
+  List<UsageEgressGroup> subGroups,
   List<Egress> egresses,
   List<Subscription> subscriptions,
 });
@@ -49,6 +50,7 @@ class _UsagePageState extends State<UsagePage> {
   String _egress = '';
   String _subscription = '';
   String _granularity = 'auto';
+  int _tab = 0;
   int _refreshSec = 30;
   Timer? _refreshTimer;
 
@@ -118,6 +120,11 @@ class _UsagePageState extends State<UsagePage> {
       start: start,
       end: end,
     );
+    final subGroups = await widget.client.usageSubscriptions(
+      subscription: _subscription,
+      start: start,
+      end: end,
+    );
     final egresses = await widget.client.listEgresses();
     final subscriptions = await widget.client.listSubscriptions();
     return (
@@ -125,6 +132,7 @@ class _UsagePageState extends State<UsagePage> {
       granularity: granularity,
       buckets: buckets,
       groups: groups,
+      subGroups: subGroups,
       egresses: egresses,
       subscriptions: subscriptions,
     );
@@ -253,7 +261,12 @@ class _UsagePageState extends State<UsagePage> {
                   const SizedBox(height: 14),
                   _trendCard(data.granularity, data.buckets),
                   const SizedBox(height: 14),
-                  _egressTable(data.groups),
+                  _tabBar(),
+                  const SizedBox(height: 14),
+                  _groupTable(
+                    _tab == 0 ? data.groups : data.subGroups,
+                    _tab == 0 ? '出口' : '订阅',
+                  ),
                 ],
               ),
             ),
@@ -544,7 +557,21 @@ class _UsagePageState extends State<UsagePage> {
     );
   }
 
-  Widget _egressTable(List<UsageEgressGroup> groups) {
+  Widget _tabBar() {
+    return Row(
+      children: [
+        _chip('出口统计', _tab == 0, () {
+          if (_tab != 0) setState(() => _tab = 0);
+        }),
+        const SizedBox(width: 8),
+        _chip('订阅统计', _tab == 1, () {
+          if (_tab != 1) setState(() => _tab = 1);
+        }),
+      ],
+    );
+  }
+
+  Widget _groupTable(List<UsageEgressGroup> groups, String dimension) {
     final t = context.tokens;
     final maxTotal = groups.fold<int>(
       0,
@@ -564,8 +591,8 @@ class _UsagePageState extends State<UsagePage> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Row(
               children: [
-                for (final c in const [
-                  ('出口', 3),
+                for (final c in [
+                  (dimension, 3),
                   ('上行', 2),
                   ('下行', 2),
                   ('总流量', 2),
@@ -591,7 +618,7 @@ class _UsagePageState extends State<UsagePage> {
               padding: const EdgeInsets.symmetric(vertical: 28),
               child: Center(
                 child: Text(
-                  '暂无出口流量记录',
+                  '暂无$dimension流量记录',
                   style: TextStyle(fontSize: 12.5, color: t.faint),
                 ),
               ),

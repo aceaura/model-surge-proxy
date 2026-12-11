@@ -55,6 +55,7 @@ type Usage interface {
 	Summary(context.Context, usage.Filter) (usage.Summary, error)
 	Trend(context.Context, usage.Filter, string) ([]usage.Bucket, error)
 	ByEgress(context.Context, usage.Filter) ([]usage.Group, error)
+	BySubscription(context.Context, usage.Filter) ([]usage.Group, error)
 }
 
 type Deps struct {
@@ -94,6 +95,7 @@ func NewServer(deps Deps) http.Handler {
 	admin.HandleFunc("GET /admin/usage/summary", h.usageSummary)
 	admin.HandleFunc("GET /admin/usage/trend", h.usageTrend)
 	admin.HandleFunc("GET /admin/usage/egresses", h.usageEgresses)
+	admin.HandleFunc("GET /admin/usage/subscriptions", h.usageSubscriptions)
 	admin.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeCode(w, apperr.NotFound, "route not found")
 	})

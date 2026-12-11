@@ -129,6 +129,40 @@ func (r *Repo) Trend(ctx context.Context, f Filter, granularity string) ([]Bucke
 	return out, nil
 }
 
+// BySubscription rolls buckets up to the owning subscription. Only egresses
+// still present can be attributed; traffic of deleted egresses is excluded.
+func (r *Repo) BySubscription(ctx context.Context, f Filter) ([]Group, error) {
+	egress, start, end, subscription := filterArgs(f)
+	rows, err := r.pool.Query(ctx, `SELECT s.id, s.name, COALESCE(SUM(b.upload_bytes),0),
+		COALESCE(SUM(b.download_bytes),0), COALESCE(SUM(b.connections),0)
+		FROM egress_usage_buckets b
+		JOIN egresses e ON e.id = b.egress_id
+		JOIN subscriptions s ON s.id = e.subscription_id
+		WHERE ($1::text IS NULL OR b.egress_id = $1)
+		  AND ($2::timestamptz IS NULL OR b.bucket_start >= $2)
+		  AND ($3::timestamptz IS NULL OR b.bucket_start < $3)
+		  AND ($4::text IS NULL OR e.subscription_id = $4)
+		GROUP BY s.id, s.name
+		ORDER BY SUM(b.upload_bytes)+SUM(b.download_bytes) DESC, s.id`, egress, start, end, subscription)
+	if err != nil {
+		return nil, apperr.Wrap(apperr.StorageError, "usage by subscription", err)
+	}
+	defer rows.Close()
+	out := []Group{}
+	for rows.Next() {
+		var group Group
+		if err := rows.Scan(&group.Key, &group.Name, &group.UploadBytes, &group.DownloadBytes, &group.Connections); err != nil {
+			return nil, apperr.Wrap(apperr.StorageError, "scan usage by subscription", err)
+		}
+		group.TotalBytes = group.UploadBytes + group.DownloadBytes
+		out = append(out, group)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, apperr.Wrap(apperr.StorageError, "usage by subscription", err)
+	}
+	return out, nil
+}
+
 func (r *Repo) ByEgress(ctx context.Context, f Filter) ([]Group, error) {
 	egress, start, end, subscription := filterArgs(f)
 	rows, err := r.pool.Query(ctx, `SELECT b.egress_id, COALESCE(e.name,''), COALESCE(SUM(b.upload_bytes),0),

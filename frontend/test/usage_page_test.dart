@@ -36,6 +36,20 @@ void main() {
           ],
         });
       }
+      if (request.url.path == '/admin/usage/subscriptions') {
+        return jsonResponse({
+          'subscriptions': [
+            {
+              'key': 'sub_1',
+              'name': '主订阅',
+              'upload_bytes': 1024,
+              'download_bytes': 2048,
+              'total_bytes': 3072,
+              'connections': 5,
+            },
+          ],
+        });
+      }
       if (request.url.path == '/admin/egresses') {
         return jsonResponse({'egresses': [egressJson()]});
       }
@@ -50,6 +64,11 @@ void main() {
     expect(find.text('所选范围暂无流量数据'), findsOneWidget);
     expect(find.text('东京节点'), findsOneWidget);
     expect(find.text('按小时'), findsOneWidget);
+
+    await tester.tap(find.text('订阅统计'));
+    await tester.pumpAndSettle();
+    expect(find.text('主订阅'), findsOneWidget);
+    expect(find.text('东京节点'), findsNothing);
     expect(requests, contains('/admin/usage/summary'));
     expect(requests, contains('/admin/usage/egresses'));
   });
