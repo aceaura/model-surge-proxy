@@ -60,7 +60,7 @@ void main() {
 
     expect(find.text('管理'), findsOneWidget);
     expect(find.text('系统'), findsOneWidget);
-    expect(find.text('Mihomo 内核'), findsOneWidget);
+    expect(find.textContaining('还没有订阅'), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-nodes')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('nav-subscriptions')));
@@ -80,7 +80,7 @@ void main() {
     expect(find.text('运行设置'), findsOneWidget);
     expect(find.text('启动'), findsOneWidget);
 
-    // Dispose the persistent IndexedStack so the overview poll timer is cancelled.
+    // Dispose the persistent IndexedStack so page timers are cancelled.
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });

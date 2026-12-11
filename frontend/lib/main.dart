@@ -4,7 +4,6 @@ import 'package:window_manager/window_manager.dart';
 import 'api_client.dart';
 import 'pages/egresses_page.dart';
 import 'pages/logs_page.dart';
-import 'pages/overview_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/subscriptions_page.dart';
 import 'settings_store.dart';
@@ -73,7 +72,7 @@ class _AdminShellState extends State<AdminShell> {
   late final SettingsStore _store = widget.store ?? SettingsStore();
   Settings? _settings;
   ApiClient? _client;
-  String _page = 'overview';
+  String _page = 'subscriptions';
   final _unsavedChanges = UnsavedChangesController();
 
   @override
@@ -104,7 +103,7 @@ class _AdminShellState extends State<AdminShell> {
     setState(() {
       _settings = settings;
       _client = next;
-      if (next == null) _page = 'overview';
+      if (next == null) _page = 'subscriptions';
     });
   }
 
@@ -133,12 +132,6 @@ class _AdminShellState extends State<AdminShell> {
 
     final client = _client!;
     final items = <_NavItem>[
-      _NavItem(
-        'overview',
-        Icons.dashboard_outlined,
-        '总览',
-        () => OverviewPage(client: client, onOpenSettings: _openSettings),
-      ),
       _NavItem(
         'subscriptions',
         Icons.cloud_sync_outlined,
@@ -185,8 +178,8 @@ class _AdminShellState extends State<AdminShell> {
       ),
     ];
     final groups = [
-      _NavGroup('管理', items.sublist(0, 3)),
-      _NavGroup('系统', items.sublist(3)),
+      _NavGroup('管理', items.sublist(0, 2)),
+      _NavGroup('系统', items.sublist(2)),
     ];
     final current = items.firstWhere(
       (item) => item.id == _page,
