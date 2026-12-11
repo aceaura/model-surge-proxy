@@ -146,12 +146,11 @@ class ApiClient {
     String egress = '',
     DateTime? start,
     DateTime? end,
+    String granularity = '',
   }) async {
-    final body = await _send(
-      'GET',
-      '/admin/usage/trend',
-      query: _usageQuery(egress: egress, start: start, end: end),
-    );
+    final query = _usageQuery(egress: egress, start: start, end: end) ?? {};
+    if (granularity.isNotEmpty) query['granularity'] = granularity;
+    final body = await _send('GET', '/admin/usage/trend', query: query.isEmpty ? null : query);
     final buckets =
         (body['buckets'] as List<dynamic>? ?? const [])
             .map((item) => UsageBucket.fromJson(item as Map<String, dynamic>))

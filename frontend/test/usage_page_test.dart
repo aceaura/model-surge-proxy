@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:msp_admin/pages/usage_page.dart';
 
@@ -73,7 +72,7 @@ void main() {
     expect(queries.single, contains('start='));
     expect(queries.single, contains('end='));
 
-    await tester.tap(find.byKey(const ValueKey('usage-range')));
+    await tester.tap(find.text('当天'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('全部').last);
     await tester.pumpAndSettle();

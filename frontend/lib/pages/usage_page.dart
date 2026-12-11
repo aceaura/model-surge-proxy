@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import '../api_client.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../ui/feedback.dart';
+import '../ui/filter_select.dart';
 import '../ui/page_header.dart';
 
 String formatBytes(int bytes) {
@@ -44,11 +46,44 @@ class _UsagePageState extends State<UsagePage> {
   _UsageData? _lastData;
   String _range = 'today';
   String _egress = '';
+  String _granularity = 'auto';
+  int _refreshSec = 30;
+  Timer? _refreshTimer;
+
+  static const _rangeLabels = {
+    'today': '当天',
+    '7d': '近 7 天',
+    '30d': '近 30 天',
+    'all': '全部',
+  };
+  static const _refreshOptions = [0, 5, 10, 30, 60];
+
+  @override
+  void initState() {
+    super.initState();
+    _syncTimer();
+  }
 
   @override
   void didUpdateWidget(UsagePage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!oldWidget.active && widget.active) _reload();
+    _syncTimer();
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  void _syncTimer() {
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
+    if (_refreshSec <= 0 || !widget.active) return;
+    _refreshTimer = Timer.periodic(Duration(seconds: _refreshSec), (_) {
+      if (mounted && widget.active) _reload();
+    });
   }
 
   (DateTime?, DateTime?) _bounds() {
@@ -72,6 +107,7 @@ class _UsagePageState extends State<UsagePage> {
       egress: _egress,
       start: start,
       end: end,
+      granularity: _granularity == 'auto' ? '' : _granularity,
     );
     final groups = await widget.client.usageEgresses(start: start, end: end);
     final egresses = await widget.client.listEgresses();
@@ -93,7 +129,6 @@ class _UsagePageState extends State<UsagePage> {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
     return FutureBuilder<_UsageData>(
       future: _future,
       builder: (context, snapshot) {
@@ -119,20 +154,63 @@ class _UsagePageState extends State<UsagePage> {
             PageHeader(
               title: '用量',
               trailing: [
-                _rangeDropdown(t),
+                FilterSelect(
+                  label: _egressLabel(data.egresses),
+                  items: [
+                    const ('', '全部出口'),
+                    for (final e in data.egresses) (e.id, e.name),
+                  ],
+                  value: data.egresses.any((e) => e.id == _egress)
+                      ? _egress
+                      : '',
+                  onSelected: (v) {
+                    if (v == _egress) return;
+                    setState(() => _egress = v);
+                    _reload();
+                  },
+                ),
                 const SizedBox(width: 8),
-                _egressDropdown(data.egresses, t),
+                FilterSelect(
+                  icon: Icons.refresh,
+                  label: _refreshSec <= 0 ? '关闭' : '${_refreshSec}s',
+                  items: [
+                    for (final s in _refreshOptions)
+                      (s.toString(), s <= 0 ? '关闭' : '${s}s'),
+                  ],
+                  value: '$_refreshSec',
+                  onSelected: (v) {
+                    setState(() => _refreshSec = int.parse(v));
+                    _syncTimer();
+                  },
+                ),
+                const SizedBox(width: 8),
+                FilterSelect(
+                  key: const ValueKey('usage-range'),
+                  icon: Icons.calendar_month_outlined,
+                  label: _rangeLabels[_range]!,
+                  items: [
+                    for (final e in _rangeLabels.entries) (e.key, e.value),
+                  ],
+                  value: _range,
+                  onSelected: (v) {
+                    if (v == _range) return;
+                    setState(() => _range = v);
+                    _reload();
+                  },
+                ),
               ],
             ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
                 children: [
-                  _summaryCards(data.summary, t),
-                  const SizedBox(height: 16),
-                  _trendCard(data.granularity, data.buckets, t),
-                  const SizedBox(height: 16),
-                  _egressTable(data.groups, t),
+                  _hero(data.summary),
+                  const SizedBox(height: 14),
+                  _statCards(data.summary),
+                  const SizedBox(height: 14),
+                  _trendCard(data.granularity, data.buckets),
+                  const SizedBox(height: 14),
+                  _egressTable(data.groups),
                 ],
               ),
             ),
@@ -142,107 +220,197 @@ class _UsagePageState extends State<UsagePage> {
     );
   }
 
-  Widget _rangeDropdown(AppTokens t) {
-    return DropdownButtonHideUnderline(
-      child: DropdownButton<String>(
-        key: const ValueKey('usage-range'),
-        value: _range,
-        isDense: true,
-        items: const [
-          DropdownMenuItem(value: 'today', child: Text('当天')),
-          DropdownMenuItem(value: '7d', child: Text('近 7 天')),
-          DropdownMenuItem(value: '30d', child: Text('近 30 天')),
-          DropdownMenuItem(value: 'all', child: Text('全部')),
+  String _egressLabel(List<Egress> egresses) {
+    if (_egress.isEmpty) return '全部出口';
+    for (final e in egresses) {
+      if (e.id == _egress) return e.name;
+    }
+    return '全部出口';
+  }
+
+  Widget _hero(UsageSummary summary) {
+    final t = context.tokens;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: t.surface,
+        border: Border.all(color: t.border),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: t.primarySoft,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Icon(Icons.bolt_outlined, size: 20, color: t.primaryInk),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('总流量', style: TextStyle(fontSize: 12.5, color: t.faint)),
+                const SizedBox(height: 2),
+                Text(
+                  formatBytes(summary.totalBytes),
+                  style: TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w700,
+                    color: t.ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          _heroMetric('连接数', '${summary.connections}'),
+          const SizedBox(width: 28),
+          _heroMetric('活跃出口', '${summary.activeEgresses}'),
         ],
-        onChanged: (value) {
-          if (value == null) return;
-          setState(() => _range = value);
-          _reload();
-        },
       ),
     );
   }
 
-  Widget _egressDropdown(List<Egress> egresses, AppTokens t) {
-    final known = egresses.map((e) => e.id).toSet();
-    final value = known.contains(_egress) ? _egress : '';
-    return DropdownButtonHideUnderline(
-      child: DropdownButton<String>(
-        key: const ValueKey('usage-egress-filter'),
-        value: value,
-        isDense: true,
-        items: [
-          const DropdownMenuItem(value: '', child: Text('全部出口')),
-          for (final egress in egresses)
-            DropdownMenuItem(value: egress.id, child: Text(egress.name)),
-        ],
-        onChanged: (selected) {
-          if (selected == null) return;
-          setState(() => _egress = selected);
-          _reload();
-        },
-      ),
+  Widget _heroMetric(String label, String value) {
+    final t = context.tokens;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(label, style: TextStyle(fontSize: 11.5, color: t.faint)),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            color: t.ink,
+          ),
+        ),
+      ],
     );
   }
 
-  Widget _summaryCards(UsageSummary summary, AppTokens t) {
+  Widget _statCards(UsageSummary summary) {
+    final t = context.tokens;
     final cards = [
-      ('总流量', formatBytes(summary.totalBytes), t.primaryInk),
-      ('上行', formatBytes(summary.uploadBytes), t.violet),
-      ('下行', formatBytes(summary.downloadBytes), t.primaryInk),
-      ('连接数', '${summary.connections}', t.ink),
+      _statCard(
+        '上行',
+        Icons.arrow_upward,
+        t.violet,
+        formatBytes(summary.uploadBytes),
+      ),
+      _statCard(
+        '下行',
+        Icons.arrow_downward,
+        t.primary,
+        formatBytes(summary.downloadBytes),
+      ),
+      _statCard(
+        '每连接均流量',
+        Icons.swap_vert,
+        t.primaryInk,
+        summary.connections == 0
+            ? '—'
+            : formatBytes(summary.totalBytes ~/ summary.connections),
+      ),
     ];
     return Row(
       children: [
         for (var i = 0; i < cards.length; i++) ...[
-          if (i > 0) const SizedBox(width: 12),
-          Expanded(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                color: t.surface,
-                border: Border.all(color: t.border),
-                borderRadius: BorderRadius.circular(AppConst.radiusCard),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    cards[i].$1,
-                    style: TextStyle(fontSize: 12, color: t.faint),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    cards[i].$2,
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      color: cards[i].$3,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          if (i > 0) const SizedBox(width: 14),
+          Expanded(child: cards[i]),
         ],
       ],
     );
   }
 
-  Widget _trendCard(
-    String granularity,
-    List<UsageBucket> buckets,
-    AppTokens t,
-  ) {
-    final hasTraffic = buckets.any(
-      (b) => b.uploadBytes > 0 || b.downloadBytes > 0,
-    );
+  Widget _statCard(String label, IconData icon, Color color, String value) {
+    final t = context.tokens;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: t.surface,
         border: Border.all(color: t.border),
-        borderRadius: BorderRadius.circular(AppConst.radiusCard),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            height: 18,
+            child: Row(
+              children: [
+                Icon(icon, size: 14, color: color),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: t.faint),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 26,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: t.ink,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _chip(String label, bool on, VoidCallback onTap) {
+    final t = context.tokens;
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: on ? t.primarySoft : Colors.transparent,
+          border: Border.all(color: on ? t.primary : t.border),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: on ? FontWeight.w600 : FontWeight.w500,
+            color: on ? t.primaryInk : t.dim,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _trendCard(String granularity, List<UsageBucket> buckets) {
+    final t = context.tokens;
+    final hasTraffic = buckets.any(
+      (b) => b.uploadBytes > 0 || b.downloadBytes > 0,
+    );
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: t.surface,
+        border: Border.all(color: t.border),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -257,18 +425,22 @@ class _UsagePageState extends State<UsagePage> {
                   color: t.ink,
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                granularity == 'hour' ? '按小时' : '按天',
-                style: TextStyle(fontSize: 12, color: t.faint),
-              ),
               const Spacer(),
-              _legend('上行', t.violet),
-              const SizedBox(width: 12),
-              _legend('下行', t.primaryInk),
+              for (final g in const [
+                ['auto', '自动'],
+                ['hour', '按小时'],
+                ['day', '按天'],
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: _chip(g[1], _granularity == g[0], () {
+                    setState(() => _granularity = g[0]);
+                    _reload();
+                  }),
+                ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 18),
           SizedBox(
             height: 220,
             child: hasTraffic
@@ -277,7 +449,7 @@ class _UsagePageState extends State<UsagePage> {
                       buckets: buckets,
                       granularity: granularity,
                       upColor: t.violet,
-                      downColor: t.primaryInk,
+                      downColor: t.primary,
                       gridColor: t.border,
                       labelColor: t.faint,
                     ),
@@ -290,89 +462,104 @@ class _UsagePageState extends State<UsagePage> {
                     ),
                   ),
           ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _legend('上行', t.violet),
+              _legend('下行', t.primary),
+            ],
+          ),
         ],
       ),
     );
   }
 
   Widget _legend(String label, Color color) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 10,
-          height: 3,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(2),
+    final t = context.tokens;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
-        ),
-        const SizedBox(width: 5),
-        Text(label, style: TextStyle(fontSize: 12, color: context.tokens.dim)),
-      ],
+          const SizedBox(width: 5),
+          Text(label, style: TextStyle(fontSize: 11.5, color: t.dim)),
+        ],
+      ),
     );
   }
 
-  Widget _egressTable(List<UsageEgressGroup> groups, AppTokens t) {
+  Widget _egressTable(List<UsageEgressGroup> groups) {
+    final t = context.tokens;
     final maxTotal = groups.fold<int>(
       0,
       (max, group) => math.max(max, group.totalBytes),
     );
     return Container(
-      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: t.surface,
         border: Border.all(color: t.border),
-        borderRadius: BorderRadius.circular(AppConst.radiusCard),
+        borderRadius: BorderRadius.circular(12),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '出口统计',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: t.ink,
+          Container(
+            color: t.bg,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              children: [
+                for (final c in const [
+                  ('出口', 3),
+                  ('上行', 2),
+                  ('下行', 2),
+                  ('总流量', 2),
+                  ('连接数', 2),
+                  ('占比', 3),
+                ])
+                  Expanded(
+                    flex: c.$2,
+                    child: Text(
+                      c.$1,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: t.faint,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
-          const SizedBox(height: 10),
-          _tableHeader(t),
           if (groups.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 18),
+              padding: const EdgeInsets.symmetric(vertical: 28),
               child: Center(
-                child: Text('暂无出口流量记录', style: TextStyle(color: t.faint)),
+                child: Text(
+                  '暂无出口流量记录',
+                  style: TextStyle(fontSize: 12.5, color: t.faint),
+                ),
               ),
             )
           else
-            for (final group in groups) _groupRow(group, maxTotal, t),
+            for (final group in groups) _groupRow(group, maxTotal),
         ],
       ),
     );
   }
 
-  Widget _tableHeader(AppTokens t) {
-    final style = TextStyle(fontSize: 12, color: t.faint);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Expanded(flex: 3, child: Text('出口', style: style)),
-          Expanded(flex: 2, child: Text('上行', style: style)),
-          Expanded(flex: 2, child: Text('下行', style: style)),
-          Expanded(flex: 2, child: Text('总流量', style: style)),
-          Expanded(flex: 2, child: Text('连接数', style: style)),
-          Expanded(flex: 3, child: Text('占比', style: style)),
-        ],
-      ),
-    );
-  }
-
-  Widget _groupRow(UsageEgressGroup group, int maxTotal, AppTokens t) {
+  Widget _groupRow(UsageEgressGroup group, int maxTotal) {
+    final t = context.tokens;
     final ratio = maxTotal == 0 ? 0.0 : group.totalBytes / maxTotal;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: t.border)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
       child: Row(
         children: [
           Expanded(
@@ -406,11 +593,11 @@ class _UsagePageState extends State<UsagePage> {
             child: Padding(
               padding: const EdgeInsets.only(right: 12),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: BorderRadius.circular(3),
                 child: LinearProgressIndicator(
                   value: ratio,
                   minHeight: 6,
-                  backgroundColor: t.border.withValues(alpha: .4),
+                  backgroundColor: t.border,
                   valueColor: AlwaysStoppedAnimation(t.primaryInk),
                 ),
               ),
@@ -441,106 +628,103 @@ class _TrafficPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const left = 58.0, right = 10.0, top = 10.0, bottom = 26.0;
-    final chartWidth = size.width - left - right;
-    final chartHeight = size.height - top - bottom;
-    if (chartWidth <= 0 || chartHeight <= 0) return;
+    final plot = Rect.fromLTRB(52, 8, size.width - 8, size.height - 26);
+    if (plot.width <= 0 || plot.height <= 0) return;
 
-    var maxValue = 0;
+    var maxValue = 1;
     for (final bucket in buckets) {
       maxValue = math.max(
         maxValue,
         math.max(bucket.uploadBytes, bucket.downloadBytes),
       );
     }
-    final ceiling = math.max(1, (maxValue * 1.15).ceil());
 
-    final gridPaint = Paint()
-      ..color = gridColor
-      ..strokeWidth = 1;
-    for (var i = 0; i <= 2; i++) {
-      final y = top + chartHeight * i / 2;
-      canvas.drawLine(Offset(left, y), Offset(left + chartWidth, y), gridPaint);
-      _label(
+    final grid = TextPainter(
+      textDirection: TextDirection.ltr,
+      textAlign: TextAlign.right,
+    );
+    for (var i = 0; i <= 4; i++) {
+      final y = plot.bottom - plot.height * i / 4;
+      canvas.drawLine(
+        Offset(plot.left, y),
+        Offset(plot.right, y),
+        Paint()
+          ..color = gridColor
+          ..strokeWidth = 1,
+      );
+      grid.text = TextSpan(
+        text: formatBytes((maxValue * i / 4).round()),
+        style: TextStyle(fontSize: 10, color: labelColor),
+      );
+      grid.layout();
+      grid.paint(
         canvas,
-        formatBytes((ceiling * (2 - i) / 2).round()),
-        Offset(0, y - 7),
-        maxWidth: left - 8,
+        Offset(plot.left - 8 - grid.width, y - grid.height / 2),
       );
     }
 
-    Offset pointAt(int index, int value) {
-      final x = buckets.length == 1
-          ? left + chartWidth / 2
-          : left + chartWidth * index / (buckets.length - 1);
-      final y = top + chartHeight * (1 - value / ceiling);
-      return Offset(x, y);
-    }
+    final n = buckets.length;
+    Offset point(int i, int v) => Offset(
+      plot.left + plot.width * (n == 1 ? 0.5 : i / (n - 1)),
+      plot.bottom - plot.height * (v / maxValue),
+    );
 
     void drawSeries(int Function(UsageBucket) valueOf, Color color) {
       final paint = Paint()
         ..color = color
-        ..strokeWidth = 2
-        ..style = PaintingStyle.stroke
-        ..strokeJoin = StrokeJoin.round
-        ..strokeCap = StrokeCap.round;
+        ..strokeWidth = 1.6
+        ..style = PaintingStyle.stroke;
       final path = Path();
-      for (var i = 0; i < buckets.length; i++) {
-        final point = pointAt(i, valueOf(buckets[i]));
+      for (var i = 0; i < n; i++) {
+        final p = point(i, valueOf(buckets[i]));
         if (i == 0) {
-          path.moveTo(point.dx, point.dy);
+          path.moveTo(p.dx, p.dy);
         } else {
-          path.lineTo(point.dx, point.dy);
+          path.lineTo(p.dx, p.dy);
         }
       }
       canvas.drawPath(path, paint);
-      final dotPaint = Paint()..color = color;
-      for (var i = 0; i < buckets.length; i++) {
-        if (buckets.length > 48 && valueOf(buckets[i]) == 0) continue;
-        canvas.drawCircle(pointAt(i, valueOf(buckets[i])), 2.2, dotPaint);
+      final dot = Paint()..color = color;
+      for (var i = 0; i < n; i++) {
+        canvas.drawCircle(point(i, valueOf(buckets[i])), 2, dot);
       }
     }
 
     drawSeries((b) => b.uploadBytes, upColor);
     drawSeries((b) => b.downloadBytes, downColor);
 
-    if (buckets.isNotEmpty) {
-      final indexes = {
-        0,
-        if (buckets.length > 2) buckets.length ~/ 2,
-        buckets.length - 1,
-      }.toList()..sort();
-      for (final index in indexes) {
-        final bucket = buckets[index].bucket.toLocal();
-        final text = granularity == 'hour'
-            ? '${bucket.hour.toString().padLeft(2, '0')}:00'
-            : '${bucket.month.toString().padLeft(2, '0')}-${bucket.day.toString().padLeft(2, '0')}';
-        final anchor = pointAt(index, 0);
-        _label(
-          canvas,
-          text,
-          Offset(anchor.dx - 24, size.height - bottom + 8),
-          maxWidth: 60,
-        );
-      }
+    // 横轴标签抽稀：最多 8 个。
+    final step = (n / 8).ceil();
+    for (var i = 0; i < n; i += step) {
+      final label = TextPainter(
+        text: TextSpan(
+          text: _bucketLabel(buckets[i].bucket),
+          style: TextStyle(fontSize: 10, color: labelColor),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final x = point(i, 0).dx;
+      label.paint(
+        canvas,
+        Offset(
+          (x - label.width / 2).clamp(plot.left - 20, plot.right - label.width),
+          plot.bottom + 8,
+        ),
+      );
     }
   }
 
-  void _label(Canvas canvas, String text, Offset offset, {double? maxWidth}) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(fontSize: 10.5, color: labelColor),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout(maxWidth: maxWidth ?? double.infinity);
-    painter.paint(canvas, offset);
+  String _bucketLabel(DateTime b) {
+    final l = b.toLocal();
+    String two(int v) => v.toString().padLeft(2, '0');
+    if (granularity == 'day') return '${two(l.month)}/${two(l.day)}';
+    return '${two(l.month)}/${two(l.day)} ${two(l.hour)}:00';
   }
 
   @override
-  bool shouldRepaint(_TrafficPainter oldDelegate) =>
-      oldDelegate.buckets != buckets ||
-      oldDelegate.granularity != granularity ||
-      oldDelegate.upColor != upColor ||
-      oldDelegate.downColor != downColor;
+  bool shouldRepaint(_TrafficPainter old) =>
+      old.buckets != buckets ||
+      old.granularity != granularity ||
+      old.upColor != upColor ||
+      old.downColor != downColor;
 }
