@@ -13,6 +13,7 @@ import (
 
 	"github.com/aceaura/model-surge-proxy/backend/apperr"
 	"github.com/aceaura/model-surge-proxy/backend/egress"
+	"github.com/aceaura/model-surge-proxy/backend/httpapi/adminweb"
 	"github.com/aceaura/model-surge-proxy/backend/kernel/engine"
 	"github.com/aceaura/model-surge-proxy/backend/node"
 	"github.com/aceaura/model-surge-proxy/backend/probe"
@@ -64,6 +65,7 @@ type Usage interface {
 
 type Deps struct {
 	AdminKey      string
+	CORSOrigins   []string
 	Kernel        engine.Engine
 	Subscriptions Subscriptions
 	Nodes         Nodes
@@ -106,7 +108,8 @@ func NewServer(deps Deps) http.Handler {
 		writeCode(w, apperr.NotFound, "route not found")
 	})
 	mux.Handle("/admin/", requireKey(deps.AdminKey, admin))
-	return withRequestLog(mux)
+	mux.Handle("/", adminweb.Handler())
+	return withCORS(withRequestLog(mux), deps.CORSOrigins)
 }
 
 type handler Deps

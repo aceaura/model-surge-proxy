@@ -1,3 +1,10 @@
+FROM ghcr.io/cirruslabs/flutter:stable AS web
+WORKDIR /app
+COPY frontend/pubspec.yaml frontend/pubspec.lock ./
+RUN flutter pub get
+COPY frontend/ ./
+RUN flutter build web --release
+
 FROM golang:1.26-alpine AS build
 WORKDIR /src/backend
 ARG GOPROXY
@@ -5,6 +12,7 @@ ENV GOPROXY=${GOPROXY}
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/ ./
+COPY --from=web /app/build/web/ ./httpapi/adminweb/dist/
 RUN CGO_ENABLED=0 go build -trimpath -o /out/model-surge-proxy-backend ./cmd/server
 
 FROM alpine:3.21

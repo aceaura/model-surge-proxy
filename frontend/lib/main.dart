@@ -1,5 +1,5 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:window_manager/window_manager.dart';
 
 import 'api_client.dart';
 import 'pages/egresses_page.dart';
@@ -12,25 +12,15 @@ import 'settings_store.dart';
 import 'theme.dart';
 import 'ui/page_entrance.dart';
 import 'ui/unsaved_changes.dart';
+import 'window_bootstrap_io.dart'
+    if (dart.library.js_interop) 'window_bootstrap_web.dart';
 
 const kAppVersion = '1.0.0';
 const kWindowTitle = 'ModelSurge Proxy 配置中心';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await windowManager.ensureInitialized();
-  await windowManager.waitUntilReadyToShow(
-    const WindowOptions(
-      size: Size(1180, 760),
-      minimumSize: Size(900, 600),
-      title: kWindowTitle,
-      titleBarStyle: TitleBarStyle.normal,
-    ),
-    () async {
-      await windowManager.show();
-      await windowManager.focus();
-    },
-  );
+  await bootstrapWindow(kWindowTitle);
   runApp(const AdminApp());
 }
 
@@ -59,12 +49,14 @@ class AdminShell extends StatefulWidget {
     ApiClient? client,
     this.autostartProbe,
     this.autostartApply,
+    this.connectionClientFactory,
   }) : _injectedClient = client;
 
   final SettingsStore? store;
   final ApiClient? _injectedClient;
   final Future<bool> Function()? autostartProbe;
   final Future<void> Function(bool)? autostartApply;
+  final ApiClient Function(Settings settings)? connectionClientFactory;
 
   @override
   State<AdminShell> createState() => _AdminShellState();
@@ -97,7 +89,12 @@ class _AdminShellState extends State<AdminShell> {
       ApiClient(baseUrl: settings.baseUrl, adminKey: settings.adminKey);
 
   Future<void> _apply(Settings settings) async {
-    await _store.save(settings);
+    // Web 未选「记住我」时仅内存持有,清除历史落盘值;桌面端始终持久化。
+    if (kIsWeb && !settings.rememberMe) {
+      await _store.clear();
+    } else {
+      await _store.save(settings);
+    }
     if (!mounted) return;
     final previous = _client;
     final next = settings.complete ? _clientFor(settings) : null;
@@ -129,7 +126,12 @@ class _AdminShellState extends State<AdminShell> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     if (!settings.complete || _client == null) {
-      return SettingsPage(initial: settings, onSaved: _apply, dismissible: false);
+      return SettingsPage(
+        initial: settings,
+        onSaved: _apply,
+        dismissible: false,
+        connectionClientFactory: widget.connectionClientFactory,
+      );
     }
 
     final client = _client!;
@@ -196,6 +198,7 @@ class _AdminShellState extends State<AdminShell> {
           embedded: true,
           autostartProbe: widget.autostartProbe,
           autostartApply: widget.autostartApply,
+          connectionClientFactory: widget.connectionClientFactory,
         ),
       ),
     ];

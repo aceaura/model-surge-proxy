@@ -81,7 +81,10 @@ class ApiClient {
       final streamed = await _http.send(request).timeout(timeout ?? _timeout);
       response = await http.Response.fromStream(streamed);
     } catch (_) {
-      throw UnreachableException(baseUrl, '无法连接服务：$baseUrl');
+      throw UnreachableException(
+        baseUrl,
+        baseUrl.isEmpty ? '无法连接同源服务' : '无法连接服务：$baseUrl',
+      );
     }
 
     if (response.statusCode == 401) throw const UnauthorizedException();

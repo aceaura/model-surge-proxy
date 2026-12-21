@@ -117,4 +117,9 @@ class MemorySettingsStore extends SettingsStore {
   Future<void> save(Settings settings) async {
     value = settings;
   }
+
+  @override
+  Future<void> clear() async {
+    value = Settings.empty;
+  }
 }

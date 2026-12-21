@@ -122,7 +122,7 @@ func run(ctx context.Context, getenv config.Getenv) error {
 		usageSampler.Run(syncCtx)
 	}()
 
-	handler := httpapi.NewServer(httpapi.Deps{AdminKey: cfg.AdminKey, Kernel: kernel,
+	handler := httpapi.NewServer(httpapi.Deps{AdminKey: cfg.AdminKey, CORSOrigins: cfg.CORSOrigins, Kernel: kernel,
 		Subscriptions: subscriptionService, Nodes: nodeService, Egresses: egressService, Settings: settingsService,
 		Usage: usageRepo})
 	server := &http.Server{Addr: cfg.Listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}

@@ -22,8 +22,15 @@ Authorization: Bearer <MSP_ADMIN_KEY>
 | `MSP_EGRESS_BIND` | 否 | `0.0.0.0`（必须为 IP） |
 | `MSP_EGRESS_PORT_MIN` / `MAX` | 否 | `17890` / `17999` |
 | `MSP_TEST_URL` | 否 | `https://www.gstatic.com/generate_204` |
+| `MSP_CORS_ORIGINS` | 否 | 空（关闭跨域）；逗号分隔的 http(s) origin 白名单，如 `https://admin.example.com` |
 
 配置 Redis 后，订阅、出口和服务设置的单条读取使用 `msp:` 前缀缓存，PostgreSQL 仍是数据源；写入会更新或失效对应 key，Redis 不可用时自动回源。列表与用量查询直读 PostgreSQL。
+
+## Web 管理端与跨域
+
+后端同端口托管 Flutter Web 管理端（`GET /` 及静态资源，未命中路径回退 `index.html`），与 `/admin` API 同域，无需跨域配置。`/admin/` 未命中路由仍返回鉴权 401 或 JSON 404，不受 SPA 回退影响。
+
+仅当管理端部署在**独立静态站**（不同源）时才需要 `MSP_CORS_ORIGINS`：命中白名单的 `Origin` 才返回 `Access-Control-Allow-Origin` 与 `Vary: Origin`；预检 `OPTIONS` 直接 204 且不要求鉴权，放行 `Authorization, Content-Type` 头与 GET/POST/PUT/DELETE 方法。白名单外的来源不返回任何 CORS 头，浏览器会自行拦截。origin 必须精确匹配 `scheme://host[:port]`，不允许路径、查询或用户信息。
 
 收到 SIGINT/SIGTERM 后立即停止调度新的订阅同步，管理 HTTP 服务停止接收新请求，并在总计 10 秒的退出宽限内等待进行中的管理请求与同步结束，随后关闭出口监听、内核和数据库连接。
 

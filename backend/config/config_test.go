@@ -33,6 +33,9 @@ func TestLoadFromDefaults(t *testing.T) {
 	if cfg.RedisAddr != "" || cfg.CacheTTL != defaultCacheTTL {
 		t.Fatalf("unexpected cache defaults: %+v", cfg)
 	}
+	if cfg.CORSOrigins != nil {
+		t.Fatalf("CORS origins should default to nil: %#v", cfg.CORSOrigins)
+	}
 }
 
 func TestLoadFromValidation(t *testing.T) {
@@ -51,6 +54,12 @@ func TestLoadFromValidation(t *testing.T) {
 		{name: "bad test URL", mutate: func(env map[string]string) { env["MSP_TEST_URL"] = "file:///secret" }, want: "MSP_TEST_URL"},
 		{name: "bad cache TTL", mutate: func(env map[string]string) { env["MSP_CACHE_TTL"] = "soon" }, want: "MSP_CACHE_TTL"},
 		{name: "zero cache TTL", mutate: func(env map[string]string) { env["MSP_CACHE_TTL"] = "0s" }, want: "MSP_CACHE_TTL"},
+		{name: "CORS unsupported scheme", mutate: func(env map[string]string) { env["MSP_CORS_ORIGINS"] = "file://admin.example.com" }, want: "MSP_CORS_ORIGINS"},
+		{name: "CORS relative origin", mutate: func(env map[string]string) { env["MSP_CORS_ORIGINS"] = "admin.example.com" }, want: "MSP_CORS_ORIGINS"},
+		{name: "CORS path", mutate: func(env map[string]string) { env["MSP_CORS_ORIGINS"] = "https://admin.example.com/console" }, want: "MSP_CORS_ORIGINS"},
+		{name: "CORS query", mutate: func(env map[string]string) { env["MSP_CORS_ORIGINS"] = "https://admin.example.com?tenant=one" }, want: "MSP_CORS_ORIGINS"},
+		{name: "CORS fragment", mutate: func(env map[string]string) { env["MSP_CORS_ORIGINS"] = "https://admin.example.com#console" }, want: "MSP_CORS_ORIGINS"},
+		{name: "CORS user info", mutate: func(env map[string]string) { env["MSP_CORS_ORIGINS"] = "https://user@admin.example.com" }, want: "MSP_CORS_ORIGINS"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -85,5 +94,23 @@ func TestLoadFromLoopbackAndOverrides(t *testing.T) {
 	}
 	if cfg.RedisAddr != "redis:6379" || cfg.CacheTTL.String() != "30s" {
 		t.Fatalf("unexpected cache config: %+v", cfg)
+	}
+}
+
+func TestLoadFromCORSOrigins(t *testing.T) {
+	env := validEnvironment()
+	env["MSP_CORS_ORIGINS"] = " https://admin.example.com, , http://localhost:8080/ ,,https://other.example "
+	cfg, err := LoadFrom(environment(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"https://admin.example.com", "http://localhost:8080/", "https://other.example"}
+	if len(cfg.CORSOrigins) != len(want) {
+		t.Fatalf("CORS origins = %#v, want %#v", cfg.CORSOrigins, want)
+	}
+	for i := range want {
+		if cfg.CORSOrigins[i] != want[i] {
+			t.Fatalf("CORS origins = %#v, want %#v", cfg.CORSOrigins, want)
+		}
 	}
 }

@@ -8,6 +8,7 @@ services:
     environment:
       MSP_PG_DSN: ${MSP_PG_DSN:?MSP_PG_DSN is required}
       MSP_ADMIN_KEY: ${MSP_ADMIN_KEY:?MSP_ADMIN_KEY is required}
+      MSP_CORS_ORIGINS: ${MSP_CORS_ORIGINS:-}
       MSP_REDIS_ADDR: ${MSP_REDIS_ADDR-model-surge-upstream-redis:6379}
       MSP_CACHE_TTL: ${MSP_CACHE_TTL:-5m}
       MSP_LISTEN: ":12354"

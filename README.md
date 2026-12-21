@@ -18,6 +18,16 @@ CGO_ENABLED=0 go build -o model-surge-proxy-backend ./cmd/server
 
 也可在仓库根使用 `docker compose up --build`；compose 要求显式设置 `MSP_PG_DSN` 和 `MSP_ADMIN_KEY`，并加入已存在的外部网络 `model-surge`。
 
+## Web 管理端
+
+`frontend/` 的 Flutter 管理客户端同时支持 Windows 桌面与 Web。后端镜像构建时自动编译 Web 产物并内嵌，启动后浏览器访问 `http://<主机>:12354/` 即可使用，与 `/admin` API 同域、无需跨域配置。
+
+- **登录鉴权**：输入管理密钥即可登录（同源部署服务地址留空）。默认密钥仅内存保存，关闭或刷新页面需重新输入；勾选"记住我"才会写入浏览器 localStorage（明文，公共设备勿用）。Windows 桌面端行为不变：首次填写服务地址与密钥后始终本机持久化。
+- **独立静态站**：在 `frontend/` 执行 `flutter build web --release`，将 `build/web/` 整目录发布到任意静态服务器（配置 SPA 回退到 `index.html`），登录时填写后端地址；后端需设置 `MSP_CORS_ORIGINS=https://管理端域名`（逗号分隔白名单，默认关闭），详见 [docs/api.md](docs/api.md)。
+- **安全**：公网发布请使用 HTTPS；同域部署下管理面与 API 同端口暴露，建议仅内网使用或前置反代加访问控制。
+
+Windows 桌面端构建：`cd frontend && flutter build windows --release`。
+
 ## 许可与来源
 
 本仓库采用 GPL-3.0，见 [LICENSE](LICENSE)。Mihomo 的原始许可保存在 `backend/kernel/LICENSE.mihomo`，基线版本、commit、裁剪与本地改动记录见 `backend/kernel/UPSTREAM.md`。升级通过 `backend/tools/mihomo-import` 和供应商分支流程完成。

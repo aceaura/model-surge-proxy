@@ -28,6 +28,7 @@ const (
 type Config struct {
 	PGDSN          string
 	AdminKey       string
+	CORSOrigins    []string
 	RedisAddr      string
 	CacheTTL       time.Duration
 	Listen         string
@@ -89,6 +90,9 @@ func LoadFrom(getenv Getenv) (Config, error) {
 	cfg.EgressLoopback = ip.IsLoopback()
 
 	var err error
+	if cfg.CORSOrigins, err = parseCORSOrigins(getenv("MSP_CORS_ORIGINS")); err != nil {
+		return Config{}, err
+	}
 	if cfg.CacheTTL, err = duration(getenv, "MSP_CACHE_TTL", defaultCacheTTL); err != nil {
 		return Config{}, err
 	}
@@ -109,6 +113,27 @@ func LoadFrom(getenv Getenv) (Config, error) {
 		return Config{}, fmt.Errorf("MSP_LISTEN and MSP_DATA_DIR must not be empty")
 	}
 	return cfg, nil
+}
+
+func parseCORSOrigins(raw string) ([]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var origins []string
+	for _, part := range strings.Split(raw, ",") {
+		origin := strings.TrimSpace(part)
+		if origin == "" {
+			continue
+		}
+		parsed, err := url.Parse(origin)
+		if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") ||
+			(parsed.Path != "" && parsed.Path != "/") || parsed.RawQuery != "" || parsed.ForceQuery ||
+			parsed.Fragment != "" || strings.Contains(origin, "#") || parsed.User != nil {
+			return nil, fmt.Errorf("invalid MSP_CORS_ORIGINS: entries must be absolute http(s) origins without path, query, fragment, or user information")
+		}
+		origins = append(origins, origin)
+	}
+	return origins, nil
 }
 
 func duration(getenv Getenv, key string, fallback time.Duration) (time.Duration, error) {
