@@ -8,6 +8,7 @@ import 'pages/probe_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/subscriptions_page.dart';
 import 'pages/usage_page.dart';
+import 'runtime_config.dart';
 import 'settings_store.dart';
 import 'theme.dart';
 import 'ui/page_entrance.dart';
@@ -50,6 +51,7 @@ class AdminShell extends StatefulWidget {
     this.autostartProbe,
     this.autostartApply,
     this.connectionClientFactory,
+    this.runtimeConfig,
   }) : _injectedClient = client;
 
   final SettingsStore? store;
@@ -57,6 +59,7 @@ class AdminShell extends StatefulWidget {
   final Future<bool> Function()? autostartProbe;
   final Future<void> Function(bool)? autostartApply;
   final ApiClient Function(Settings settings)? connectionClientFactory;
+  final MspRuntimeConfig? runtimeConfig;
 
   @override
   State<AdminShell> createState() => _AdminShellState();
@@ -64,6 +67,8 @@ class AdminShell extends StatefulWidget {
 
 class _AdminShellState extends State<AdminShell> {
   late final SettingsStore _store = widget.store ?? SettingsStore();
+  late final MspRuntimeConfig _runtimeConfig =
+      widget.runtimeConfig ?? MspRuntimeConfig.platform();
   Settings? _settings;
   ApiClient? _client;
   String _page = 'subscriptions';
@@ -76,7 +81,14 @@ class _AdminShellState extends State<AdminShell> {
   }
 
   Future<void> _restore() async {
-    final settings = await _store.load();
+    final stored = await _store.load();
+    final rc = _runtimeConfig;
+    // 启动 env 写死的字段强制覆盖持久化值;两者齐备则 complete 自动进入。
+    final settings = Settings(
+      baseUrl: rc.lockedUrl ? rc.serverUrl : stored.baseUrl,
+      adminKey: rc.lockedKey ? rc.adminKey : stored.adminKey,
+      rememberMe: stored.rememberMe,
+    );
     if (!mounted) return;
     setState(() {
       _settings = settings;
@@ -131,6 +143,7 @@ class _AdminShellState extends State<AdminShell> {
         onSaved: _apply,
         dismissible: false,
         connectionClientFactory: widget.connectionClientFactory,
+        runtimeConfig: _runtimeConfig,
       );
     }
 
@@ -199,6 +212,7 @@ class _AdminShellState extends State<AdminShell> {
           autostartProbe: widget.autostartProbe,
           autostartApply: widget.autostartApply,
           connectionClientFactory: widget.connectionClientFactory,
+          runtimeConfig: _runtimeConfig,
         ),
       ),
     ];

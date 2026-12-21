@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../api_client.dart';
+import '../runtime_config.dart';
 import '../settings_store.dart';
 import '../theme.dart';
 import '../ui/collapsible_section.dart';
@@ -21,6 +22,7 @@ class SettingsPage extends StatefulWidget {
     this.autostartProbe,
     this.autostartApply,
     this.connectionClientFactory,
+    this.runtimeConfig,
   });
 
   final Settings initial;
@@ -33,6 +35,9 @@ class SettingsPage extends StatefulWidget {
 
   /// 连接探测的 client 工厂,测试替身用;缺省按表单值新建真实 client。
   final ApiClient Function(Settings settings)? connectionClientFactory;
+
+  /// 启动 env 写死的连接配置:对应字段在表单中隐藏免填。
+  final MspRuntimeConfig? runtimeConfig;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -328,42 +333,46 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _connectionFields() {
     final t = context.tokens;
+    final rc = widget.runtimeConfig ?? MspRuntimeConfig.empty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TextField(
-          key: const ValueKey('settings-base-url'),
-          controller: _baseUrl,
-          decoration: InputDecoration(
-            labelText: '服务地址',
-            // Web 固定浮动标签:点击记住我等控件失焦时不再回落,避免输入框跳动。
-            floatingLabelBehavior:
-                kIsWeb ? FloatingLabelBehavior.always : FloatingLabelBehavior.auto,
-            hintText: kIsWeb ? '同源部署留空；独立静态站填 http(s) 地址' : 'http://127.0.0.1:18080',
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          key: const ValueKey('settings-admin-key'),
-          controller: _adminKey,
-          obscureText: !_revealKey,
-          obscuringCharacter: '*',
-          decoration: InputDecoration(
-            labelText: '管理密钥',
-            floatingLabelBehavior:
-                kIsWeb ? FloatingLabelBehavior.always : FloatingLabelBehavior.auto,
-            border: const OutlineInputBorder(),
-            suffixIcon: IconButton(
-              key: const ValueKey('settings-admin-key-eye'),
-              tooltip: _revealKey ? '隐藏' : '显示',
-              icon: Icon(
-                _revealKey ? Icons.visibility_off : Icons.visibility,
-              ),
-              onPressed: () => setState(() => _revealKey = !_revealKey),
+        if (!rc.lockedUrl) ...[
+          TextField(
+            key: const ValueKey('settings-base-url'),
+            controller: _baseUrl,
+            decoration: InputDecoration(
+              labelText: '服务地址',
+              // Web 固定浮动标签:点击记住我等控件失焦时不再回落,避免输入框跳动。
+              floatingLabelBehavior:
+                  kIsWeb ? FloatingLabelBehavior.always : FloatingLabelBehavior.auto,
+              hintText: kIsWeb ? '同源部署留空；独立静态站填 http(s) 地址' : 'http://127.0.0.1:18080',
+              border: const OutlineInputBorder(),
             ),
           ),
-        ),
+          const SizedBox(height: 16),
+        ],
+        if (!rc.lockedKey)
+          TextField(
+            key: const ValueKey('settings-admin-key'),
+            controller: _adminKey,
+            obscureText: !_revealKey,
+            obscuringCharacter: '*',
+            decoration: InputDecoration(
+              labelText: '管理密钥',
+              floatingLabelBehavior:
+                  kIsWeb ? FloatingLabelBehavior.always : FloatingLabelBehavior.auto,
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                key: const ValueKey('settings-admin-key-eye'),
+                tooltip: _revealKey ? '隐藏' : '显示',
+                icon: Icon(
+                  _revealKey ? Icons.visibility_off : Icons.visibility,
+                ),
+                onPressed: () => setState(() => _revealKey = !_revealKey),
+              ),
+            ),
+          ),
         if (kIsWeb && !widget.embedded)
           Padding(
             padding: const EdgeInsets.only(top: 8, bottom: 18),

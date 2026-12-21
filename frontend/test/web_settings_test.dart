@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:msp_admin/api_client.dart';
 import 'package:msp_admin/main.dart';
 import 'package:msp_admin/pages/settings_page.dart';
+import 'package:msp_admin/runtime_config.dart';
 import 'package:msp_admin/settings_store.dart';
 import 'package:msp_admin/theme.dart';
 
@@ -32,7 +33,11 @@ ApiClient get _shellClient => mockClient((request) async {
   }
 });
 
-Future<void> _pumpShell(WidgetTester tester, MemorySettingsStore store) async {
+Future<void> _pumpShell(
+  WidgetTester tester,
+  MemorySettingsStore store, {
+  MspRuntimeConfig? runtimeConfig,
+}) async {
   tester.view.physicalSize = const Size(1400, 1000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -45,6 +50,7 @@ Future<void> _pumpShell(WidgetTester tester, MemorySettingsStore store) async {
         connectionClientFactory: _connectionFactory,
         autostartProbe: () async => false,
         autostartApply: (_) async {},
+        runtimeConfig: runtimeConfig,
       ),
     ),
   );
@@ -52,7 +58,78 @@ Future<void> _pumpShell(WidgetTester tester, MemorySettingsStore store) async {
 }
 
 void main() {
+  group('startup-pinned config', () {
+    testWidgets('url and key both pinned skip the sign-in form', (tester) async {
+      final store = MemorySettingsStore(Settings.empty);
+      await _pumpShell(
+        tester,
+        store,
+        runtimeConfig: const MspRuntimeConfig(
+          serverUrl: 'http://proxy.test:18080',
+          adminKey: 'secret',
+        ),
+      );
+
+      expect(find.byKey(const ValueKey('nav-subscriptions')), findsOneWidget);
+      expect(find.byKey(const ValueKey('settings-admin-key')), findsNothing);
+      expect(find.byKey(const ValueKey('settings-connect')), findsNothing);
+    });
+
+    testWidgets('pinned url hides the address field and requires the key', (
+      tester,
+    ) async {
+      final store = MemorySettingsStore(Settings.empty);
+      await _pumpShell(
+        tester,
+        store,
+        runtimeConfig: const MspRuntimeConfig(
+          serverUrl: 'http://proxy.test:18080',
+        ),
+      );
+
+      expect(find.byKey(const ValueKey('settings-base-url')), findsNothing);
+      expect(find.byKey(const ValueKey('settings-admin-key')), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('settings-admin-key')),
+        'secret',
+      );
+      await tester.tap(find.byKey(const ValueKey('settings-connect')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('nav-subscriptions')), findsOneWidget);
+    });
+
+    testWidgets('pinned key hides the key field and keeps the address field', (
+      tester,
+    ) async {
+      final store = MemorySettingsStore(Settings.empty);
+      await _pumpShell(
+        tester,
+        store,
+        runtimeConfig: const MspRuntimeConfig(adminKey: 'secret'),
+      );
+
+      expect(find.byKey(const ValueKey('settings-admin-key')), findsNothing);
+      expect(find.byKey(const ValueKey('settings-base-url')), findsOneWidget);
+    }, skip: kIsWeb);
+  });
+
   group('web sign-in', () {
+    testWidgets('pinned key with same-origin skips the sign-in form', (
+      tester,
+    ) async {
+      final store = MemorySettingsStore(Settings.empty);
+      await _pumpShell(
+        tester,
+        store,
+        runtimeConfig: const MspRuntimeConfig(adminKey: 'secret'),
+      );
+
+      expect(find.byKey(const ValueKey('nav-subscriptions')), findsOneWidget);
+      expect(find.byKey(const ValueKey('settings-connect')), findsNothing);
+    });
+
     testWidgets('empty base URL signs in same-origin without persisting by default', (
       tester,
     ) async {

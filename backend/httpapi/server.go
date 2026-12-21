@@ -108,7 +108,7 @@ func NewServer(deps Deps) http.Handler {
 		writeCode(w, apperr.NotFound, "route not found")
 	})
 	mux.Handle("/admin/", requireKey(deps.AdminKey, admin))
-	mux.Handle("/", adminweb.Handler())
+	mux.Handle("/", adminweb.Handler(deps.AdminKey))
 	return withCORS(withRequestLog(mux), deps.CORSOrigins)
 }
 
