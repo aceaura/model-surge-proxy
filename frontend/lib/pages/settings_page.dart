@@ -371,10 +371,6 @@ class _SettingsPageState extends State<SettingsPage> {
               contentPadding: EdgeInsets.zero,
               dense: true,
               title: const Text('记住我', style: TextStyle(fontSize: 13.5)),
-              subtitle: const Text(
-                '不勾选时密钥仅内存保存，关闭页面需重新输入；勾选后明文存于此浏览器，公共设备勿用',
-                style: TextStyle(fontSize: 12),
-              ),
             ),
           ),
         if (_connected)
