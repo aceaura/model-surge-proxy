@@ -15,7 +15,7 @@ func TestReassignPortsIntegration(t *testing.T) {
 	if err := store.Migrate(ctx, pool); err != nil {
 		t.Fatalf("apply schema: %v", err)
 	}
-	repo := NewRepo(pool)
+	repo := NewRepo(pool, nil)
 	if _, err := pool.Exec(ctx, `INSERT INTO subscriptions (id,name,url) VALUES ('sub_1','Sub','http://example.com/sub')`); err != nil {
 		t.Fatalf("seed subscription: %v", err)
 	}

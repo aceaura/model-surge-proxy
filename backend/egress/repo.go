@@ -12,16 +12,18 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/aceaura/model-surge-proxy/backend/apperr"
+	"github.com/aceaura/model-surge-proxy/backend/cache"
 	"github.com/aceaura/model-surge-proxy/backend/redact"
 )
 
 const columns = `id,name,subscription_id,node_name,listen_port,username,password,enabled,last_test,created_at,updated_at`
 
 type Repo struct {
-	pool *pgxpool.Pool
+	pool  *pgxpool.Pool
+	cache *cache.Cache
 }
 
-func NewRepo(pool *pgxpool.Pool) *Repo { return &Repo{pool: pool} }
+func NewRepo(pool *pgxpool.Pool, cache *cache.Cache) *Repo { return &Repo{pool: pool, cache: cache} }
 
 type scanner interface{ Scan(...any) error }
 
@@ -63,50 +65,58 @@ func (r *Repo) List(ctx context.Context) ([]Egress, error) {
 }
 
 func (r *Repo) Get(ctx context.Context, id string) (Egress, error) {
-	value, err := scan(r.pool.QueryRow(ctx, `SELECT `+columns+` FROM egresses WHERE id=$1`, id))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Egress{}, apperr.New(apperr.NotFound, fmt.Sprintf("egress %q not found", id))
-	}
-	if err != nil {
-		return Egress{}, apperr.Wrap(apperr.StorageError, "read egress", err)
-	}
-	return value, nil
+	return cache.ReadThrough(ctx, r.cache, cache.EgressKey(id), func() (Egress, error) {
+		value, err := scan(r.pool.QueryRow(ctx, `SELECT `+columns+` FROM egresses WHERE id=$1`, id))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Egress{}, apperr.New(apperr.NotFound, fmt.Sprintf("egress %q not found", id))
+		}
+		if err != nil {
+			return Egress{}, apperr.Wrap(apperr.StorageError, "read egress", err)
+		}
+		return value, nil
+	})
 }
 
 // Create allocates the lowest free port and inserts the row in one transaction.
 // The advisory lock makes concurrent lowest-port selection deterministic.
 func (r *Repo) Create(ctx context.Context, value Egress, minPort, maxPort int) (Egress, error) {
-	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
-	if err != nil {
-		return Egress{}, apperr.Wrap(apperr.StorageError, "begin egress creation", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	port, err := AllocatePort(ctx, tx, minPort, maxPort)
+	raw, err := encodeTest(value.LastTest)
 	if err != nil {
 		return Egress{}, err
 	}
-	value.ListenPort = port
 	if value.ID == "" {
 		value.ID, err = newID()
 		if err != nil {
 			return Egress{}, apperr.Wrap(apperr.StorageError, "create egress", err)
 		}
 	}
-	now := time.Now().UTC()
-	value.CreatedAt, value.UpdatedAt = now, now
-	raw, err := encodeTest(value.LastTest)
-	if err != nil {
+	persist := func() error {
+		tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
+		if err != nil {
+			return apperr.Wrap(apperr.StorageError, "begin egress creation", err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		port, err := AllocatePort(ctx, tx, minPort, maxPort)
+		if err != nil {
+			return err
+		}
+		value.ListenPort = port
+		now := time.Now().UTC()
+		value.CreatedAt, value.UpdatedAt = now, now
+		_, err = tx.Exec(ctx, `INSERT INTO egresses
+			(id,name,subscription_id,node_name,listen_port,username,password,enabled,last_test,created_at,updated_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, value.ID, value.Name, value.SubscriptionID,
+			value.NodeName, value.ListenPort, value.Username, value.Password, value.Enabled, raw, value.CreatedAt, value.UpdatedAt)
+		if err != nil {
+			return mapWriteError(err, value.Name)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return apperr.Wrap(apperr.StorageError, "commit egress creation", err)
+		}
+		return nil
+	}
+	if err := cache.WriteThrough(ctx, r.cache, cache.EgressKey(value.ID), value, persist); err != nil {
 		return Egress{}, err
-	}
-	_, err = tx.Exec(ctx, `INSERT INTO egresses
-		(id,name,subscription_id,node_name,listen_port,username,password,enabled,last_test,created_at,updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, value.ID, value.Name, value.SubscriptionID,
-		value.NodeName, value.ListenPort, value.Username, value.Password, value.Enabled, raw, value.CreatedAt, value.UpdatedAt)
-	if err != nil {
-		return Egress{}, mapWriteError(err, value.Name)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return Egress{}, apperr.Wrap(apperr.StorageError, "commit egress creation", err)
 	}
 	return value, nil
 }
@@ -205,6 +215,11 @@ func (r *Repo) ReassignPorts(ctx context.Context, minPort, maxPort int) (map[str
 	if err := tx.Commit(ctx); err != nil {
 		return nil, nil, apperr.Wrap(apperr.StorageError, "commit port reassignment", err)
 	}
+	keys := make([]string, 0, len(egresses))
+	for _, item := range egresses {
+		keys = append(keys, cache.EgressKey(item.id))
+	}
+	r.cache.Invalidate(ctx, keys...)
 	return previous, assigned, nil
 }
 
@@ -229,6 +244,11 @@ func (r *Repo) RestorePorts(ctx context.Context, previous map[string]int) error 
 	if err := tx.Commit(ctx); err != nil {
 		return apperr.Wrap(apperr.StorageError, "commit port restore", err)
 	}
+	keys := make([]string, 0, len(previous))
+	for id := range previous {
+		keys = append(keys, cache.EgressKey(id))
+	}
+	r.cache.Invalidate(ctx, keys...)
 	return nil
 }
 
@@ -240,16 +260,22 @@ func (r *Repo) Insert(ctx context.Context, value Egress) (Egress, error) {
 	if err != nil {
 		return Egress{}, err
 	}
-	_, err = r.pool.Exec(ctx, `INSERT INTO egresses
-		(id,name,subscription_id,node_name,listen_port,username,password,enabled,last_test,created_at,updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-		ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name,subscription_id=EXCLUDED.subscription_id,
-		node_name=EXCLUDED.node_name,listen_port=EXCLUDED.listen_port,username=EXCLUDED.username,
-		password=EXCLUDED.password,enabled=EXCLUDED.enabled,last_test=EXCLUDED.last_test,
-		created_at=EXCLUDED.created_at,updated_at=EXCLUDED.updated_at`, value.ID, value.Name, value.SubscriptionID,
-		value.NodeName, value.ListenPort, value.Username, value.Password, value.Enabled, raw, value.CreatedAt, value.UpdatedAt)
-	if err != nil {
-		return Egress{}, mapWriteError(err, value.Name)
+	persist := func() error {
+		_, err = r.pool.Exec(ctx, `INSERT INTO egresses
+			(id,name,subscription_id,node_name,listen_port,username,password,enabled,last_test,created_at,updated_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+			ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name,subscription_id=EXCLUDED.subscription_id,
+			node_name=EXCLUDED.node_name,listen_port=EXCLUDED.listen_port,username=EXCLUDED.username,
+			password=EXCLUDED.password,enabled=EXCLUDED.enabled,last_test=EXCLUDED.last_test,
+			created_at=EXCLUDED.created_at,updated_at=EXCLUDED.updated_at`, value.ID, value.Name, value.SubscriptionID,
+			value.NodeName, value.ListenPort, value.Username, value.Password, value.Enabled, raw, value.CreatedAt, value.UpdatedAt)
+		if err != nil {
+			return mapWriteError(err, value.Name)
+		}
+		return nil
+	}
+	if err := cache.WriteThrough(ctx, r.cache, cache.EgressKey(value.ID), value, persist); err != nil {
+		return Egress{}, err
 	}
 	return value, nil
 }
@@ -263,14 +289,20 @@ func (r *Repo) Update(ctx context.Context, value Egress) (Egress, error) {
 	value.LastTest = existing.LastTest
 	value.CreatedAt = existing.CreatedAt
 	value.UpdatedAt = time.Now().UTC()
-	tag, err := r.pool.Exec(ctx, `UPDATE egresses SET name=$2,subscription_id=$3,node_name=$4,
-		username=$5,password=$6,enabled=$7,updated_at=$8 WHERE id=$1`, value.ID, value.Name,
-		value.SubscriptionID, value.NodeName, value.Username, value.Password, value.Enabled, value.UpdatedAt)
-	if err != nil {
-		return Egress{}, mapWriteError(err, value.Name)
+	persist := func() error {
+		tag, err := r.pool.Exec(ctx, `UPDATE egresses SET name=$2,subscription_id=$3,node_name=$4,
+			username=$5,password=$6,enabled=$7,updated_at=$8 WHERE id=$1`, value.ID, value.Name,
+			value.SubscriptionID, value.NodeName, value.Username, value.Password, value.Enabled, value.UpdatedAt)
+		if err != nil {
+			return mapWriteError(err, value.Name)
+		}
+		if tag.RowsAffected() == 0 {
+			return apperr.New(apperr.NotFound, fmt.Sprintf("egress %q not found", value.ID))
+		}
+		return nil
 	}
-	if tag.RowsAffected() == 0 {
-		return Egress{}, apperr.New(apperr.NotFound, fmt.Sprintf("egress %q not found", value.ID))
+	if err := cache.WriteThrough(ctx, r.cache, cache.EgressKey(value.ID), value, persist); err != nil {
+		return Egress{}, err
 	}
 	return value, nil
 }
@@ -283,6 +315,7 @@ func (r *Repo) Delete(ctx context.Context, id string) error {
 	if tag.RowsAffected() == 0 {
 		return apperr.New(apperr.NotFound, fmt.Sprintf("egress %q not found", id))
 	}
+	r.cache.Invalidate(ctx, cache.EgressKey(id))
 	return nil
 }
 
@@ -297,14 +330,18 @@ func (r *Repo) SaveTest(ctx context.Context, id string, result TestResult) error
 	if err != nil {
 		return err
 	}
-	tag, err := r.pool.Exec(ctx, `UPDATE egresses SET last_test=$2 WHERE id=$1`, id, raw)
-	if err != nil {
-		return apperr.Wrap(apperr.StorageError, "save egress test result", err)
+	value.LastTest = &result
+	persist := func() error {
+		tag, err := r.pool.Exec(ctx, `UPDATE egresses SET last_test=$2 WHERE id=$1`, id, raw)
+		if err != nil {
+			return apperr.Wrap(apperr.StorageError, "save egress test result", err)
+		}
+		if tag.RowsAffected() == 0 {
+			return apperr.New(apperr.NotFound, fmt.Sprintf("egress %q not found", id))
+		}
+		return nil
 	}
-	if tag.RowsAffected() == 0 {
-		return apperr.New(apperr.NotFound, fmt.Sprintf("egress %q not found", id))
-	}
-	return nil
+	return cache.WriteThrough(ctx, r.cache, cache.EgressKey(id), value, persist)
 }
 
 func encodeTest(result *TestResult) (any, error) {

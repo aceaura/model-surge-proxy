@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/aceaura/model-surge-proxy/backend/apperr"
+	"github.com/aceaura/model-surge-proxy/backend/cache"
 )
 
 type Settings struct {
@@ -110,25 +111,28 @@ func ValidateHost(host string) error {
 }
 
 type Repo struct {
-	pool *pgxpool.Pool
+	pool  *pgxpool.Pool
+	cache *cache.Cache
 }
 
-func NewRepo(pool *pgxpool.Pool) *Repo { return &Repo{pool: pool} }
+func NewRepo(pool *pgxpool.Pool, cache *cache.Cache) *Repo { return &Repo{pool: pool, cache: cache} }
 
 func (r *Repo) Get(ctx context.Context) (Settings, error) {
-	var raw []byte
-	err := r.pool.QueryRow(ctx, `SELECT value FROM settings WHERE key='service'`).Scan(&raw)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Settings{}, nil
-	}
-	if err != nil {
-		return Settings{}, apperr.Wrap(apperr.StorageError, "read settings", err)
-	}
-	var value Settings
-	if err := json.Unmarshal(raw, &value); err != nil {
-		return Settings{}, apperr.Wrap(apperr.StorageError, "decode settings", err)
-	}
-	return value, nil
+	return cache.ReadThrough(ctx, r.cache, cache.SettingsKey(), func() (Settings, error) {
+		var raw []byte
+		err := r.pool.QueryRow(ctx, `SELECT value FROM settings WHERE key='service'`).Scan(&raw)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Settings{}, nil
+		}
+		if err != nil {
+			return Settings{}, apperr.Wrap(apperr.StorageError, "read settings", err)
+		}
+		var value Settings
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return Settings{}, apperr.Wrap(apperr.StorageError, "decode settings", err)
+		}
+		return value, nil
+	})
 }
 
 func (r *Repo) Put(ctx context.Context, value Settings) error {
@@ -136,9 +140,12 @@ func (r *Repo) Put(ctx context.Context, value Settings) error {
 	if err != nil {
 		return apperr.Wrap(apperr.InvalidJSON, "encode settings", err)
 	}
-	if _, err := r.pool.Exec(ctx, `INSERT INTO settings(key,value) VALUES ('service',$1)
-		ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=now()`, raw); err != nil {
-		return apperr.Wrap(apperr.StorageError, "write settings", err)
+	persist := func() error {
+		if _, err := r.pool.Exec(ctx, `INSERT INTO settings(key,value) VALUES ('service',$1)
+			ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=now()`, raw); err != nil {
+			return apperr.Wrap(apperr.StorageError, "write settings", err)
+		}
+		return nil
 	}
-	return nil
+	return cache.WriteThrough(ctx, r.cache, cache.SettingsKey(), value, persist)
 }

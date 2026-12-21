@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -18,6 +19,7 @@ const (
 	defaultPortMin       = 17890
 	defaultPortMax       = 17999
 	defaultEgressTestURL = "https://www.gstatic.com/generate_204"
+	defaultCacheTTL      = 5 * time.Minute
 )
 
 // Config is the validated process configuration. EgressLoopback is derived
@@ -26,6 +28,8 @@ const (
 type Config struct {
 	PGDSN          string
 	AdminKey       string
+	RedisAddr      string
+	CacheTTL       time.Duration
 	Listen         string
 	DataDir        string
 	EgressBind     string
@@ -53,6 +57,8 @@ func LoadFrom(getenv Getenv) (Config, error) {
 	cfg := Config{
 		PGDSN:         required("MSP_PG_DSN"),
 		AdminKey:      required("MSP_ADMIN_KEY"),
+		RedisAddr:     strings.TrimSpace(getenv("MSP_REDIS_ADDR")),
+		CacheTTL:      defaultCacheTTL,
 		Listen:        defaultListen,
 		DataDir:       defaultDataDir,
 		EgressBind:    defaultEgressBind,
@@ -81,6 +87,9 @@ func LoadFrom(getenv Getenv) (Config, error) {
 	cfg.EgressLoopback = ip.IsLoopback()
 
 	var err error
+	if cfg.CacheTTL, err = duration(getenv, "MSP_CACHE_TTL", defaultCacheTTL); err != nil {
+		return Config{}, err
+	}
 	if cfg.EgressPortMin, err = port(getenv, "MSP_EGRESS_PORT_MIN", defaultPortMin); err != nil {
 		return Config{}, err
 	}
@@ -98,6 +107,21 @@ func LoadFrom(getenv Getenv) (Config, error) {
 		return Config{}, fmt.Errorf("MSP_LISTEN and MSP_DATA_DIR must not be empty")
 	}
 	return cfg, nil
+}
+
+func duration(getenv Getenv, key string, fallback time.Duration) (time.Duration, error) {
+	raw := strings.TrimSpace(getenv(key))
+	if raw == "" {
+		return fallback, nil
+	}
+	value, err := time.ParseDuration(raw)
+	if err != nil {
+		return 0, fmt.Errorf("invalid %s: %v", key, err)
+	}
+	if value <= 0 {
+		return 0, fmt.Errorf("invalid %s: must be positive", key)
+	}
+	return value, nil
 }
 
 func port(getenv Getenv, key string, fallback int) (int, error) {

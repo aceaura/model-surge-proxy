@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/aceaura/model-surge-proxy/backend/apperr"
+	"github.com/aceaura/model-surge-proxy/backend/cache"
 	"github.com/aceaura/model-surge-proxy/backend/config"
 	"github.com/aceaura/model-surge-proxy/backend/egress"
 	"github.com/aceaura/model-surge-proxy/backend/httpapi"
@@ -58,6 +59,11 @@ func run(ctx context.Context, getenv config.Getenv) error {
 		return errors.New(redact.Error(err, cfg.PGDSN, cfg.AdminKey))
 	}
 	defer db.Close()
+	var cacheBackend cache.Backend
+	if cfg.RedisAddr != "" {
+		cacheBackend = cache.NewRedis(cfg.RedisAddr)
+	}
+	cacheStore := cache.New(cacheBackend, cfg.CacheTTL)
 	kernel, err := engine.NewMihomo(cfg.DataDir)
 	if err != nil {
 		return errors.New(redact.Error(err, cfg.AdminKey))
@@ -69,10 +75,10 @@ func run(ctx context.Context, getenv config.Getenv) error {
 	}()
 
 	providerDir := filepath.Join(cfg.DataDir, "providers")
-	settingsRepo := settings.NewRepo(db.Pool())
+	settingsRepo := settings.NewRepo(db.Pool(), cacheStore)
 	settingsService := settings.NewService(settingsRepo, cfg.TestURL, cfg.EgressPortMin, cfg.EgressPortMax)
-	subscriptionRepo := subscription.NewRepo(db.Pool())
-	egressRepo := egress.NewRepo(db.Pool())
+	subscriptionRepo := subscription.NewRepo(db.Pool(), cacheStore)
+	egressRepo := egress.NewRepo(db.Pool(), cacheStore)
 	egressService := egress.NewService(egressRepo, subscriptionRepo, kernel, settingsService,
 		cfg.EgressBind, providerDir)
 	nodeService := node.NewService(kernel, egressService, settingsService)

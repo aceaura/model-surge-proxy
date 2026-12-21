@@ -3,12 +3,14 @@ package store_test
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/aceaura/model-surge-proxy/backend/apperr"
+	"github.com/aceaura/model-surge-proxy/backend/cache"
 	"github.com/aceaura/model-surge-proxy/backend/egress"
 	"github.com/aceaura/model-surge-proxy/backend/internal/testkit"
 	"github.com/aceaura/model-surge-proxy/backend/settings"
@@ -27,7 +29,7 @@ func TestPostgreSQLRepositoriesAndConcurrentPortAllocation(t *testing.T) {
 		t.Fatalf("schema migration is not idempotent: %v", err)
 	}
 
-	subscriptions := subscription.NewRepo(pool)
+	subscriptions := subscription.NewRepo(pool, nil)
 	sub, err := subscriptions.Create(ctx, subscription.Subscription{ID: "sub_integration", Name: "integration", URL: "https://example.com/feed", AutoUpdate: true, IntervalMinutes: 60})
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +40,7 @@ func TestPostgreSQLRepositoriesAndConcurrentPortAllocation(t *testing.T) {
 		t.Fatalf("duplicate subscription error = %v", err)
 	}
 
-	egresses := egress.NewRepo(pool)
+	egresses := egress.NewRepo(pool, nil)
 	const count = 20
 	ports := make(chan int, count)
 	errors := make(chan error, count)
@@ -128,12 +130,114 @@ func TestPostgreSQLRepositoriesAndConcurrentPortAllocation(t *testing.T) {
 		t.Fatalf("duplicate egress name error = %v", err)
 	}
 
-	settingsRepo := settings.NewRepo(pool)
+	settingsRepo := settings.NewRepo(pool, nil)
 	if err := settingsRepo.Put(ctx, settings.Settings{AdvertiseHost: "proxy.example.com", TestURL: "http://test.local/204"}); err != nil {
 		t.Fatal(err)
 	}
 	configured, err := settingsRepo.Get(ctx)
 	if err != nil || configured.AdvertiseHost != "proxy.example.com" {
 		t.Fatalf("settings round trip = %+v, %v", configured, err)
+	}
+}
+
+func TestRedisCachedRepositories(t *testing.T) {
+	addr := strings.TrimSpace(os.Getenv("MSP_TEST_REDIS_ADDR"))
+	if addr == "" {
+		t.Skip("MSP_TEST_REDIS_ADDR is not set; skipping Redis integration test")
+	}
+	pool := testkit.PostgresPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if err := store.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	backend := cache.NewRedisDB(addr, 15)
+	cacheStore := cache.New(backend, time.Minute)
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	subscriptionID := "sub_cache_" + suffix
+	egressID := "egr_cache_" + suffix
+	keys := []string{cache.SubscriptionKey(subscriptionID), cache.EgressKey(egressID), cache.SettingsKey()}
+	t.Cleanup(func() {
+		for _, key := range keys {
+			_ = backend.Del(context.Background(), key)
+		}
+	})
+
+	subscriptions := subscription.NewRepo(pool, cacheStore)
+	if _, err := subscriptions.Create(ctx, subscription.Subscription{
+		ID: subscriptionID, Name: "cache-" + suffix, URL: "https://example.com/feed", AutoUpdate: true, IntervalMinutes: 60,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := backend.Get(ctx, cache.SubscriptionKey(subscriptionID)); err != nil {
+		t.Fatalf("subscription was not written to Redis: %v", err)
+	}
+	if err := subscriptions.RecordResult(ctx, subscriptionID, 3, time.Now().UTC(), nil); err != nil {
+		t.Fatal(err)
+	}
+	updatedSubscription, err := subscriptions.Get(ctx, subscriptionID)
+	if err != nil || updatedSubscription.NodeCount != 3 {
+		t.Fatalf("cached subscription refresh = %+v, %v", updatedSubscription, err)
+	}
+
+	egresses := egress.NewRepo(pool, cacheStore)
+	created, err := egresses.Create(ctx, egress.Egress{
+		ID: egressID, Name: "cache-" + suffix, SubscriptionID: subscriptionID, NodeName: "node-a",
+		Username: "user-name", Password: "password-secret", Enabled: true,
+	}, 18000, 18010)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := backend.Get(ctx, cache.EgressKey(egressID)); err != nil {
+		t.Fatalf("egress was not written to Redis: %v", err)
+	}
+	if _, err := egresses.Get(ctx, egressID); err != nil {
+		t.Fatal(err)
+	}
+	previous, assigned, err := egresses.ReassignPorts(ctx, 18100, 18110)
+	if err != nil || assigned[egressID] != 18100 {
+		t.Fatalf("reassign cached egress = %+v, %v", assigned, err)
+	}
+	moved, err := egresses.Get(ctx, egressID)
+	if err != nil || moved.ListenPort != 18100 {
+		t.Fatalf("cached port after reassignment = %+v, %v", moved, err)
+	}
+	if err := egresses.RestorePorts(ctx, previous); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := egresses.Get(ctx, egressID)
+	if err != nil || restored.ListenPort != created.ListenPort {
+		t.Fatalf("cached port after restore = %+v, want %d, %v", restored, created.ListenPort, err)
+	}
+	if err := egresses.SaveTest(ctx, egressID, egress.TestResult{At: time.Now().UTC(), HTTP: egress.ProbeResult{OK: true}}); err != nil {
+		t.Fatal(err)
+	}
+	tested, err := egresses.Get(ctx, egressID)
+	if err != nil || tested.LastTest == nil || !tested.LastTest.HTTP.OK {
+		t.Fatalf("cached test result = %+v, %v", tested.LastTest, err)
+	}
+
+	settingsRepo := settings.NewRepo(pool, cacheStore)
+	if err := settingsRepo.Put(ctx, settings.Settings{AdvertiseHost: "first.example.com", TestURL: "http://test.local/204"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := settingsRepo.Put(ctx, settings.Settings{AdvertiseHost: "second.example.com", TestURL: "http://test.local/204"}); err != nil {
+		t.Fatal(err)
+	}
+	configured, err := settingsRepo.Get(ctx)
+	if err != nil || configured.AdvertiseHost != "second.example.com" {
+		t.Fatalf("cached settings update = %+v, %v", configured, err)
+	}
+
+	if err := egresses.Delete(ctx, egressID); err != nil {
+		t.Fatal(err)
+	}
+	if err := subscriptions.Delete(ctx, subscriptionID); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range keys[:2] {
+		if _, err := backend.Get(ctx, key); err == nil {
+			t.Fatalf("deleted repository row remains cached at %s", key)
+		}
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/aceaura/model-surge-proxy/backend/apperr"
+	"github.com/aceaura/model-surge-proxy/backend/cache"
 	"github.com/aceaura/model-surge-proxy/backend/redact"
 )
 
@@ -19,10 +20,11 @@ const columns = `id, name, url, auto_update, interval_minutes, node_count,
 	updated_ok_at, last_error, last_error_at, created_at, updated_at`
 
 type Repo struct {
-	pool *pgxpool.Pool
+	pool  *pgxpool.Pool
+	cache *cache.Cache
 }
 
-func NewRepo(pool *pgxpool.Pool) *Repo { return &Repo{pool: pool} }
+func NewRepo(pool *pgxpool.Pool, cache *cache.Cache) *Repo { return &Repo{pool: pool, cache: cache} }
 
 type scanner interface{ Scan(...any) error }
 
@@ -54,14 +56,16 @@ func (r *Repo) List(ctx context.Context) ([]Subscription, error) {
 }
 
 func (r *Repo) Get(ctx context.Context, id string) (Subscription, error) {
-	value, err := scan(r.pool.QueryRow(ctx, `SELECT `+columns+` FROM subscriptions WHERE id=$1`, id))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Subscription{}, apperr.New(apperr.NotFound, fmt.Sprintf("subscription %q not found", id))
-	}
-	if err != nil {
-		return Subscription{}, apperr.Wrap(apperr.StorageError, "read subscription", err)
-	}
-	return value, nil
+	return cache.ReadThrough(ctx, r.cache, cache.SubscriptionKey(id), func() (Subscription, error) {
+		value, err := scan(r.pool.QueryRow(ctx, `SELECT `+columns+` FROM subscriptions WHERE id=$1`, id))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Subscription{}, apperr.New(apperr.NotFound, fmt.Sprintf("subscription %q not found", id))
+		}
+		if err != nil {
+			return Subscription{}, apperr.Wrap(apperr.StorageError, "read subscription", err)
+		}
+		return value, nil
+	})
 }
 
 func (r *Repo) Create(ctx context.Context, value Subscription) (Subscription, error) {
@@ -74,13 +78,19 @@ func (r *Repo) Create(ctx context.Context, value Subscription) (Subscription, er
 	}
 	now := time.Now().UTC()
 	value.CreatedAt, value.UpdatedAt = now, now
-	_, err := r.pool.Exec(ctx, `INSERT INTO subscriptions
-		(id,name,url,auto_update,interval_minutes,node_count,updated_ok_at,last_error,last_error_at,created_at,updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, value.ID, value.Name, value.URL,
-		value.AutoUpdate, value.IntervalMinutes, value.NodeCount, value.UpdatedOKAt, value.LastError,
-		value.LastErrorAt, value.CreatedAt, value.UpdatedAt)
-	if err != nil {
-		return Subscription{}, mapWriteError(err, value.Name)
+	persist := func() error {
+		_, err := r.pool.Exec(ctx, `INSERT INTO subscriptions
+			(id,name,url,auto_update,interval_minutes,node_count,updated_ok_at,last_error,last_error_at,created_at,updated_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, value.ID, value.Name, value.URL,
+			value.AutoUpdate, value.IntervalMinutes, value.NodeCount, value.UpdatedOKAt, value.LastError,
+			value.LastErrorAt, value.CreatedAt, value.UpdatedAt)
+		if err != nil {
+			return mapWriteError(err, value.Name)
+		}
+		return nil
+	}
+	if err := cache.WriteThrough(ctx, r.cache, cache.SubscriptionKey(value.ID), value, persist); err != nil {
+		return Subscription{}, err
 	}
 	return value, nil
 }
@@ -88,13 +98,19 @@ func (r *Repo) Create(ctx context.Context, value Subscription) (Subscription, er
 // Insert restores an exact row after failed reconciliation. Unlike Create, it
 // preserves timestamps so a rolled-back delete has no observable side effects.
 func (r *Repo) Insert(ctx context.Context, value Subscription) (Subscription, error) {
-	_, err := r.pool.Exec(ctx, `INSERT INTO subscriptions
-		(id,name,url,auto_update,interval_minutes,node_count,updated_ok_at,last_error,last_error_at,created_at,updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, value.ID, value.Name, value.URL,
-		value.AutoUpdate, value.IntervalMinutes, value.NodeCount, value.UpdatedOKAt, value.LastError,
-		value.LastErrorAt, value.CreatedAt, value.UpdatedAt)
-	if err != nil {
-		return Subscription{}, mapWriteError(err, value.Name)
+	persist := func() error {
+		_, err := r.pool.Exec(ctx, `INSERT INTO subscriptions
+			(id,name,url,auto_update,interval_minutes,node_count,updated_ok_at,last_error,last_error_at,created_at,updated_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, value.ID, value.Name, value.URL,
+			value.AutoUpdate, value.IntervalMinutes, value.NodeCount, value.UpdatedOKAt, value.LastError,
+			value.LastErrorAt, value.CreatedAt, value.UpdatedAt)
+		if err != nil {
+			return mapWriteError(err, value.Name)
+		}
+		return nil
+	}
+	if err := cache.WriteThrough(ctx, r.cache, cache.SubscriptionKey(value.ID), value, persist); err != nil {
+		return Subscription{}, err
 	}
 	return value, nil
 }
@@ -110,14 +126,20 @@ func (r *Repo) Update(ctx context.Context, value Subscription) (Subscription, er
 	value.LastErrorAt = existing.LastErrorAt
 	value.CreatedAt = existing.CreatedAt
 	value.UpdatedAt = time.Now().UTC()
-	tag, err := r.pool.Exec(ctx, `UPDATE subscriptions SET name=$2,url=$3,auto_update=$4,
-		interval_minutes=$5,updated_at=$6 WHERE id=$1`, value.ID, value.Name, value.URL,
-		value.AutoUpdate, value.IntervalMinutes, value.UpdatedAt)
-	if err != nil {
-		return Subscription{}, mapWriteError(err, value.Name)
+	persist := func() error {
+		tag, err := r.pool.Exec(ctx, `UPDATE subscriptions SET name=$2,url=$3,auto_update=$4,
+			interval_minutes=$5,updated_at=$6 WHERE id=$1`, value.ID, value.Name, value.URL,
+			value.AutoUpdate, value.IntervalMinutes, value.UpdatedAt)
+		if err != nil {
+			return mapWriteError(err, value.Name)
+		}
+		if tag.RowsAffected() == 0 {
+			return apperr.New(apperr.NotFound, fmt.Sprintf("subscription %q not found", value.ID))
+		}
+		return nil
 	}
-	if tag.RowsAffected() == 0 {
-		return Subscription{}, apperr.New(apperr.NotFound, fmt.Sprintf("subscription %q not found", value.ID))
+	if err := cache.WriteThrough(ctx, r.cache, cache.SubscriptionKey(value.ID), value, persist); err != nil {
+		return Subscription{}, err
 	}
 	return value, nil
 }
@@ -137,6 +159,7 @@ func (r *Repo) Delete(ctx context.Context, id string) error {
 	if tag.RowsAffected() == 0 {
 		return apperr.New(apperr.NotFound, fmt.Sprintf("subscription %q not found", id))
 	}
+	r.cache.Invalidate(ctx, cache.SubscriptionKey(id))
 	return nil
 }
 
@@ -172,6 +195,7 @@ func (r *Repo) RecordResult(ctx context.Context, id string, nodeCount int, okAt 
 		if tag.RowsAffected() == 0 {
 			return apperr.New(apperr.NotFound, fmt.Sprintf("subscription %q not found", id))
 		}
+		r.cache.Invalidate(ctx, cache.SubscriptionKey(id))
 		return nil
 	}
 	value, err := r.Get(ctx, id)
@@ -187,6 +211,7 @@ func (r *Repo) RecordResult(ctx context.Context, id string, nodeCount int, okAt 
 	if tag.RowsAffected() == 0 {
 		return apperr.New(apperr.NotFound, fmt.Sprintf("subscription %q not found", id))
 	}
+	r.cache.Invalidate(ctx, cache.SubscriptionKey(id))
 	return nil
 }
 

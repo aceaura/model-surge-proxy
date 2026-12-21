@@ -14,11 +14,15 @@ Authorization: Bearer <MSP_ADMIN_KEY>
 |---|---:|---|
 | `MSP_PG_DSN` | 是 | 无 |
 | `MSP_ADMIN_KEY` | 是 | 无 |
+| `MSP_REDIS_ADDR` | 否 | 空（禁用缓存）；Compose 未设置时默认为 `model-surge-upstream-redis:6379`，显式设空可禁用 |
+| `MSP_CACHE_TTL` | 否 | `5m`（正 Go duration） |
 | `MSP_LISTEN` | 否 | `:12354` |
 | `MSP_DATA_DIR` | 否 | `/var/lib/msp` |
 | `MSP_EGRESS_BIND` | 否 | `0.0.0.0`（必须为 IP） |
 | `MSP_EGRESS_PORT_MIN` / `MAX` | 否 | `17890` / `17999` |
 | `MSP_TEST_URL` | 否 | `https://www.gstatic.com/generate_204` |
+
+配置 Redis 后，订阅、出口和服务设置的单条读取使用 `msp:` 前缀缓存，PostgreSQL 仍是数据源；写入会更新或失效对应 key，Redis 不可用时自动回源。列表与用量查询直读 PostgreSQL。
 
 收到 SIGINT/SIGTERM 后立即停止调度新的订阅同步，管理 HTTP 服务停止接收新请求，并在总计 10 秒的退出宽限内等待进行中的管理请求与同步结束，随后关闭出口监听、内核和数据库连接。
 

@@ -30,6 +30,9 @@ func TestLoadFromDefaults(t *testing.T) {
 	if cfg.TestURL != defaultEgressTestURL || cfg.EgressLoopback {
 		t.Fatalf("unexpected test URL or loopback flag: %+v", cfg)
 	}
+	if cfg.RedisAddr != "" || cfg.CacheTTL != defaultCacheTTL {
+		t.Fatalf("unexpected cache defaults: %+v", cfg)
+	}
 }
 
 func TestLoadFromValidation(t *testing.T) {
@@ -46,6 +49,8 @@ func TestLoadFromValidation(t *testing.T) {
 		{name: "reversed range", mutate: func(env map[string]string) { env["MSP_EGRESS_PORT_MIN"] = "18000" }, want: "min must not exceed max"},
 		{name: "host instead of IP", mutate: func(env map[string]string) { env["MSP_EGRESS_BIND"] = "localhost" }, want: "MSP_EGRESS_BIND"},
 		{name: "bad test URL", mutate: func(env map[string]string) { env["MSP_TEST_URL"] = "file:///secret" }, want: "MSP_TEST_URL"},
+		{name: "bad cache TTL", mutate: func(env map[string]string) { env["MSP_CACHE_TTL"] = "soon" }, want: "MSP_CACHE_TTL"},
+		{name: "zero cache TTL", mutate: func(env map[string]string) { env["MSP_CACHE_TTL"] = "0s" }, want: "MSP_CACHE_TTL"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -69,11 +74,16 @@ func TestLoadFromLoopbackAndOverrides(t *testing.T) {
 	env["MSP_DATA_DIR"] = t.TempDir()
 	env["MSP_EGRESS_PORT_MIN"] = "20000"
 	env["MSP_EGRESS_PORT_MAX"] = "20001"
+	env["MSP_REDIS_ADDR"] = " redis:6379 "
+	env["MSP_CACHE_TTL"] = "30s"
 	cfg, err := LoadFrom(environment(env))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !cfg.EgressLoopback || cfg.EgressPortMin != 20000 || cfg.EgressPortMax != 20001 {
 		t.Fatalf("unexpected config: %+v", cfg)
+	}
+	if cfg.RedisAddr != "redis:6379" || cfg.CacheTTL.String() != "30s" {
+		t.Fatalf("unexpected cache config: %+v", cfg)
 	}
 }
