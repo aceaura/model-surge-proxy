@@ -30,6 +30,14 @@ CGO_ENABLED=0 go build -o model-surge-proxy-backend ./cmd/server
 
 Windows 桌面端构建：`cd frontend && flutter build windows --release`。
 
+桌面端同样支持启动 env 预置：进程环境变量 `MSP_SERVER_URL` / `MSP_ADMIN_KEY` 与 Web 的 `env.js` 遵循同一矩阵（写死字段免填隐藏、两者齐备跳过登录、覆盖持久化对应字段）。未设置时行为不变。Windows 下可用启动脚本预置：
+
+```bat
+set MSP_SERVER_URL=http://127.0.0.1:12354
+set MSP_ADMIN_KEY=sk-...
+start "" msp_admin.exe
+```
+
 ## 许可与来源
 
 本仓库采用 GPL-3.0，见 [LICENSE](LICENSE)。Mihomo 的原始许可保存在 `backend/kernel/LICENSE.mihomo`，基线版本、commit、裁剪与本地改动记录见 `backend/kernel/UPSTREAM.md`。升级通过 `backend/tools/mihomo-import` 和供应商分支流程完成。
