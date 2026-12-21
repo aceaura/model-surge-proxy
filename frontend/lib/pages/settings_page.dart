@@ -364,10 +364,9 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
         ),
-        const SizedBox(height: 22),
         if (kIsWeb && !widget.embedded)
           Padding(
-            padding: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.only(top: 8, bottom: 18),
             child: Align(
               alignment: Alignment.centerLeft,
               child: Semantics(
@@ -376,23 +375,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 label: '记住我',
                 child: InkWell(
                   key: const ValueKey('settings-remember-me'),
-                  borderRadius: BorderRadius.circular(AppConst.radiusCtrl),
+                  borderRadius: BorderRadius.circular(6),
                   onTap: () => setState(() => _rememberMe = !_rememberMe),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    curve: Curves.easeOut,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 9,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _rememberMe ? t.primarySoft : t.bg,
-                      borderRadius: BorderRadius.circular(AppConst.radiusCtrl),
-                      border: Border.all(
-                        color: _rememberMe ? t.primary : t.border,
-                        width: _rememberMe ? 1.2 : 1,
-                      ),
-                    ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 4, 6, 4),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -420,11 +406,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         const SizedBox(width: 8),
                         Text(
                           '记住我',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: _rememberMe ? t.primaryInk : t.dim,
-                          ),
+                          style: TextStyle(fontSize: 13, color: t.dim),
                         ),
                       ],
                     ),
@@ -432,7 +414,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ),
             ),
-          ),
+          )
+        else
+          const SizedBox(height: 22),
         if (_connected)
           FilledButton.icon(
             onPressed: null,
