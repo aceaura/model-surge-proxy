@@ -141,7 +141,6 @@ class _AdminShellState extends State<AdminShell> {
       return SettingsPage(
         initial: settings,
         onSaved: _apply,
-        dismissible: false,
         connectionClientFactory: widget.connectionClientFactory,
         runtimeConfig: _runtimeConfig,
       );

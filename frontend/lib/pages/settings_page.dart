@@ -17,7 +17,6 @@ class SettingsPage extends StatefulWidget {
     required this.initial,
     required this.onSaved,
     this.client,
-    this.dismissible = true,
     this.embedded = false,
     this.autostartProbe,
     this.autostartApply,
@@ -28,7 +27,6 @@ class SettingsPage extends StatefulWidget {
   final Settings initial;
   final Future<void> Function(Settings) onSaved;
   final ApiClient? client;
-  final bool dismissible;
   final bool embedded;
   final Future<bool> Function()? autostartProbe;
   final Future<void> Function(bool)? autostartApply;
@@ -224,10 +222,6 @@ class _SettingsPageState extends State<SettingsPage> {
     if (widget.embedded) return _configuredBody();
     final onboarding = !widget.initial.complete;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('连接设置'),
-        automaticallyImplyLeading: widget.dismissible,
-      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),

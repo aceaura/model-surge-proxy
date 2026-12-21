@@ -107,7 +107,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('连接设置'), findsOneWidget);
+    expect(find.text('连接设置'), findsNothing);
     expect(find.textContaining('首次使用请先填写'), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-base-url')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-overview')), findsNothing);
