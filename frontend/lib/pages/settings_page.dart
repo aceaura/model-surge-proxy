@@ -336,6 +336,9 @@ class _SettingsPageState extends State<SettingsPage> {
           controller: _baseUrl,
           decoration: InputDecoration(
             labelText: '服务地址',
+            // Web 固定浮动标签:点击记住我等控件失焦时不再回落,避免输入框跳动。
+            floatingLabelBehavior:
+                kIsWeb ? FloatingLabelBehavior.always : FloatingLabelBehavior.auto,
             hintText: kIsWeb ? '同源部署留空；独立静态站填 http(s) 地址' : 'http://127.0.0.1:18080',
             border: const OutlineInputBorder(),
           ),
@@ -348,6 +351,8 @@ class _SettingsPageState extends State<SettingsPage> {
           obscuringCharacter: '*',
           decoration: InputDecoration(
             labelText: '管理密钥',
+            floatingLabelBehavior:
+                kIsWeb ? FloatingLabelBehavior.always : FloatingLabelBehavior.auto,
             border: const OutlineInputBorder(),
             suffixIcon: IconButton(
               key: const ValueKey('settings-admin-key-eye'),
