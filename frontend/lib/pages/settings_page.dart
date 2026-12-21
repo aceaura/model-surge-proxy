@@ -224,7 +224,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return Scaffold(
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
+          constraints: const BoxConstraints(maxWidth: 440),
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(
@@ -233,37 +233,37 @@ class _SettingsPageState extends State<SettingsPage> {
                 if (onboarding) ...[
                   Center(
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(14),
                       child: Image.asset(
                         'assets/logo.png',
-                        width: 64,
-                        height: 64,
+                        width: 56,
+                        height: 56,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
                   Text(
                     'ModelSurge Proxy 配置中心',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 20,
+                      fontSize: 18,
                       fontWeight: FontWeight.w700,
                       color: context.tokens.ink,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   Text(
                     kIsWeb
                         ? '请输入管理密钥登录。同源部署留空服务地址；独立静态站需填写后端地址。'
                         : '首次使用请先填写服务地址与管理密钥。配置完成前仅显示本页。',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: context.tokens.dim),
+                    style: TextStyle(fontSize: 12.5, color: context.tokens.dim),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
                 ],
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(22),
+                    padding: const EdgeInsets.all(18),
                     child: _connectionFields(),
                   ),
                 ),
@@ -337,6 +337,7 @@ class _SettingsPageState extends State<SettingsPage> {
             controller: _baseUrl,
             decoration: InputDecoration(
               labelText: '服务地址',
+              isDense: true,
               // Web 固定浮动标签:点击记住我等控件失焦时不再回落,避免输入框跳动。
               floatingLabelBehavior:
                   kIsWeb ? FloatingLabelBehavior.always : FloatingLabelBehavior.auto,
@@ -354,6 +355,7 @@ class _SettingsPageState extends State<SettingsPage> {
             obscuringCharacter: '*',
             decoration: InputDecoration(
               labelText: '管理密钥',
+              isDense: true,
               floatingLabelBehavior:
                   kIsWeb ? FloatingLabelBehavior.always : FloatingLabelBehavior.auto,
               border: const OutlineInputBorder(),
