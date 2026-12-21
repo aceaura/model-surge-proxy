@@ -3,9 +3,11 @@
 package ringlog
 
 import (
+	"fmt"
 	"io"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -34,7 +36,32 @@ var global = struct {
 	sync.Mutex
 	buf     []Entry
 	nextSeq int64
+	file    *os.File
 }{buf: make([]Entry, 0, capacity), nextSeq: 1}
+
+// AttachFile additionally appends every entry to path, creating the parent
+// directory when needed. An empty path disables file logging. Entries are
+// redacted before they reach either sink.
+func AttachFile(path string) error {
+	global.Lock()
+	defer global.Unlock()
+	if global.file != nil {
+		global.file.Close()
+		global.file = nil
+	}
+	if path == "" {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("create log directory: %w", err)
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return fmt.Errorf("open log file: %w", err)
+	}
+	global.file = file
+	return nil
+}
 
 func Push(level, source, msg string) {
 	if source == "" {
@@ -52,6 +79,9 @@ func Push(level, source, msg string) {
 		global.buf = global.buf[:len(global.buf)-1]
 	}
 	global.buf = append(global.buf, entry)
+	if global.file != nil {
+		fmt.Fprintf(global.file, "%s %s %s %s\n", entry.At.Format(time.RFC3339), entry.Level, entry.Source, entry.Msg)
+	}
 }
 
 // Query returns entries newer than after. Empty level/source disable those

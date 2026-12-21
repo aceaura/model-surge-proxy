@@ -1,5 +1,7 @@
 FROM golang:1.26-alpine AS build
 WORKDIR /src/backend
+ARG GOPROXY
+ENV GOPROXY=${GOPROXY}
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/ ./
@@ -7,9 +9,9 @@ RUN CGO_ENABLED=0 go build -trimpath -o /out/model-surge-proxy-backend ./cmd/ser
 
 FROM alpine:3.21
 RUN adduser -D -u 10001 msp \
-    && mkdir -p /var/lib/msp /usr/share/licenses/model-surge-proxy \
-    && chown msp:msp /var/lib/msp \
-    && chmod 0700 /var/lib/msp
+    && mkdir -p /var/lib/msp /etc/msp /var/log/msp /usr/share/licenses/model-surge-proxy \
+    && chown msp:msp /var/lib/msp /etc/msp /var/log/msp \
+    && chmod 0700 /var/lib/msp /var/log/msp
 COPY --from=build /out/model-surge-proxy-backend /usr/local/bin/model-surge-proxy-backend
 COPY LICENSE /usr/share/licenses/model-surge-proxy/LICENSE
 COPY backend/kernel/LICENSE.mihomo /usr/share/licenses/model-surge-proxy/LICENSE.mihomo

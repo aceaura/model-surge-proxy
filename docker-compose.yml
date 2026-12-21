@@ -12,12 +12,15 @@ services:
       MSP_CACHE_TTL: ${MSP_CACHE_TTL:-5m}
       MSP_LISTEN: ":12354"
       MSP_DATA_DIR: /var/lib/msp
+      MSP_LOG_FILE: ${MSP_LOG_FILE-/var/log/msp/backend.log}
       MSP_EGRESS_BIND: 0.0.0.0
       MSP_EGRESS_PORT_MIN: "17890"
       MSP_EGRESS_PORT_MAX: "17999"
       MSP_TEST_URL: ${MSP_TEST_URL:-https://www.gstatic.com/generate_204}
     volumes:
       - proxy-data:/var/lib/msp
+      - proxy-config:/etc/msp
+      - proxy-logs:/var/log/msp
     ports:
       - "12354:12354"
       # 预留 17000-18999 整段:运行时端口范围(默认 17890-17999)在此段内
@@ -29,6 +32,10 @@ services:
 volumes:
   proxy-data:
     name: model-surge-proxy-data
+  proxy-config:
+    name: model-surge-proxy-config
+  proxy-logs:
+    name: model-surge-proxy-logs
 
 networks:
   model-surge:

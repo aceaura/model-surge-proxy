@@ -32,6 +32,7 @@ type Config struct {
 	CacheTTL       time.Duration
 	Listen         string
 	DataDir        string
+	LogFile        string
 	EgressBind     string
 	EgressLoopback bool
 	EgressPortMin  int
@@ -61,6 +62,7 @@ func LoadFrom(getenv Getenv) (Config, error) {
 		CacheTTL:      defaultCacheTTL,
 		Listen:        defaultListen,
 		DataDir:       defaultDataDir,
+		LogFile:       strings.TrimSpace(getenv("MSP_LOG_FILE")),
 		EgressBind:    defaultEgressBind,
 		EgressPortMin: defaultPortMin,
 		EgressPortMax: defaultPortMax,

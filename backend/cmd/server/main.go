@@ -53,6 +53,9 @@ func run(ctx context.Context, getenv config.Getenv) error {
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return fmt.Errorf("create data directory: %w", err)
 	}
+	if err := ringlog.AttachFile(cfg.LogFile); err != nil {
+		return err
+	}
 
 	db, err := store.Open(ctx, cfg.PGDSN)
 	if err != nil {

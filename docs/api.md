@@ -18,6 +18,7 @@ Authorization: Bearer <MSP_ADMIN_KEY>
 | `MSP_CACHE_TTL` | 否 | `5m`（正 Go duration） |
 | `MSP_LISTEN` | 否 | `:12354` |
 | `MSP_DATA_DIR` | 否 | `/var/lib/msp` |
+| `MSP_LOG_FILE` | 否 | 空（仅 stderr/内存环）；Compose 默认 `/var/log/msp/backend.log`，显式设空可关闭落盘 |
 | `MSP_EGRESS_BIND` | 否 | `0.0.0.0`（必须为 IP） |
 | `MSP_EGRESS_PORT_MIN` / `MAX` | 否 | `17890` / `17999` |
 | `MSP_TEST_URL` | 否 | `https://www.gstatic.com/generate_204` |
