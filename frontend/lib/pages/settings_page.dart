@@ -104,8 +104,8 @@ class _SettingsPageState extends State<SettingsPage> {
       _draft.adminKey == widget.initial.adminKey;
 
   String? _validateBaseUrl(String value) {
-    // Web 同源部署留空,请求走相对路径;独立静态站与桌面端须填完整地址。
-    if (kIsWeb && value.isEmpty) return null;
+    // Web 同源部署留空或使用 /,请求走相对路径;独立静态站与桌面端须填完整地址。
+    if (kIsWeb && (value.isEmpty || value == '/')) return null;
     final uri = Uri.tryParse(value);
     if (uri == null ||
         !(uri.scheme == 'http' || uri.scheme == 'https') ||
