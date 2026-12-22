@@ -534,26 +534,75 @@ class _EgressesPageState extends State<EgressesPage> {
                 t,
                 key: ValueKey('egress-test-${egress.id}'),
               ),
-            PopupMenuButton<String>(
-              key: ValueKey('egress-copy-${egress.id}'),
-              tooltip: '复制接入地址',
-              icon: Icon(Icons.copy_outlined, size: 18, color: t.faint),
-              splashRadius: 18,
-              onSelected: (value) => _copy(egress, socks5: value == 'socks5'),
-              itemBuilder: (context) => [
-                PopupMenuItem(
-                  key: ValueKey('egress-copy-http-${egress.id}'),
-                  value: 'http',
-                  enabled: !_copying.contains('${egress.id}:http'),
-                  child: const Text('复制 HTTP 地址'),
+            Theme(
+              data: Theme.of(context).copyWith(
+                hoverColor: t.primarySoft.withValues(alpha: .55),
+                highlightColor: t.primarySoft.withValues(alpha: .35),
+                splashColor: t.primarySoft.withValues(alpha: .45),
+              ),
+              child: PopupMenuButton<String>(
+                key: ValueKey('egress-copy-${egress.id}'),
+                tooltip: '复制接入地址',
+                icon: Icon(Icons.copy_outlined, size: 18, color: t.faint),
+                splashRadius: 18,
+                color: t.surface,
+                elevation: 2,
+                shadowColor: t.ink.withValues(alpha: .12),
+                surfaceTintColor: Colors.transparent,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppConst.radiusCtrl),
+                  side: BorderSide(color: t.border),
                 ),
-                PopupMenuItem(
-                  key: ValueKey('egress-copy-socks5-${egress.id}'),
-                  value: 'socks5',
-                  enabled: !_copying.contains('${egress.id}:socks5'),
-                  child: const Text('复制 SOCKS5 地址'),
-                ),
-              ],
+                menuPadding: const EdgeInsets.symmetric(vertical: 6),
+                position: PopupMenuPosition.under,
+                offset: const Offset(0, 4),
+                constraints: const BoxConstraints(minWidth: 188),
+                onSelected: (value) => _copy(egress, socks5: value == 'socks5'),
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    key: ValueKey('egress-copy-http-${egress.id}'),
+                    value: 'http',
+                    enabled: !_copying.contains('${egress.id}:http'),
+                    height: 42,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    textStyle: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: t.ink,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.link_outlined,
+                          size: 17,
+                          color: t.primaryInk,
+                        ),
+                        const SizedBox(width: 10),
+                        const Text('复制 HTTP 地址'),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem(
+                    key: ValueKey('egress-copy-socks5-${egress.id}'),
+                    value: 'socks5',
+                    enabled: !_copying.contains('${egress.id}:socks5'),
+                    height: 42,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    textStyle: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: t.ink,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.lan_outlined, size: 17, color: t.primaryInk),
+                        const SizedBox(width: 10),
+                        const Text('复制 SOCKS5 地址'),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
             _action(
               Icons.edit_outlined,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:msp_admin/pages/egresses_page.dart';
+import 'package:msp_admin/theme.dart';
 
 import 'test_support.dart';
 
@@ -53,6 +54,35 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('egress-copy-egr_1')));
     await tester.pumpAndSettle();
+
+    final menu = tester.widget<PopupMenuButton<String>>(
+      find.byKey(const ValueKey('egress-copy-egr_1')),
+    );
+    final shape = menu.shape! as RoundedRectangleBorder;
+    expect(menu.color, AppTokens.light.surface);
+    expect(shape.side.color, AppTokens.light.border);
+    expect(shape.borderRadius, BorderRadius.circular(AppConst.radiusCtrl));
+    expect(menu.position, PopupMenuPosition.under);
+    final httpItem = tester.widget<PopupMenuItem<String>>(
+      find.byKey(const ValueKey('egress-copy-http-egr_1')),
+    );
+    expect(httpItem.height, 42);
+    expect(httpItem.textStyle?.fontSize, 13);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('egress-copy-http-egr_1')),
+        matching: find.byIcon(Icons.link_outlined),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('egress-copy-socks5-egr_1')),
+        matching: find.byIcon(Icons.lan_outlined),
+      ),
+      findsOneWidget,
+    );
+
     await tester.tap(find.byKey(const ValueKey('egress-copy-http-egr_1')));
     await tester.pumpAndSettle();
     expect(
