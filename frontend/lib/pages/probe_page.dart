@@ -387,67 +387,92 @@ class _ProbePageState extends State<ProbePage> {
           ? Text('点击右上角刷新，经当前出口查询公网 IP 与地理位置。', style: TextStyle(fontSize: 12.5, color: t.faint))
           : !info.ok
           ? Text(info.error.isEmpty ? '检测失败' : info.error, style: TextStyle(color: t.warnInk))
-          : Column(
-              children: [
-                _geoRow('国家 / 地区', '${info.country} ${info.countryCode}', '服务商', info.isp),
-                _geoRow(null, null, '组织', info.org),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Text('IP: ', style: TextStyle(fontSize: 12.5, color: t.faint)),
-                          Text(
-                            _revealIp ? info.ip : '••••••••',
-                            style: TextStyle(fontSize: 13, color: t.ink),
-                          ),
-                          IconButton(
-                            key: const ValueKey('probe-ip-eye'),
-                            visualDensity: VisualDensity.compact,
-                            splashRadius: 14,
-                            icon: Icon(_revealIp ? Icons.visibility_off : Icons.visibility, size: 15, color: t.faint),
-                            onPressed: () => setState(() => _revealIp = !_revealIp),
-                          ),
-                        ],
+          : Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1200),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    const spacing = 24.0;
+                    final columns = constraints.maxWidth >= 900
+                        ? 3
+                        : constraints.maxWidth >= 520
+                        ? 2
+                        : 1;
+                    final itemWidth =
+                        (constraints.maxWidth - spacing * (columns - 1)) /
+                        columns;
+                    final fields = [
+                      _geoValue(
+                        '国家 / 地区',
+                        '${info.country} ${info.countryCode}',
                       ),
-                    ),
-                    Expanded(child: _geoValue('位置', info.location)),
-                  ],
+                      _geoIpValue(info),
+                      _geoValue('位置', info.location),
+                      _geoValue('服务商', info.isp),
+                      _geoValue('组织', info.org),
+                      _geoValue('自治域', info.as),
+                      _geoValue('时区', info.timezone),
+                      _geoValue('经纬度', '${info.lon}, ${info.lat}'),
+                    ];
+                    return Wrap(
+                      key: const ValueKey('probe-geo-grid'),
+                      spacing: spacing,
+                      runSpacing: 12,
+                      children: [
+                        for (final field in fields)
+                          SizedBox(width: itemWidth, child: field),
+                      ],
+                    );
+                  },
                 ),
-                _geoRow('自治域', info.as, '时区', info.timezone),
-                _geoRow('经纬度', '${info.lon}, ${info.lat}', null, null),
-              ],
+              ),
             ),
     );
   }
 
-  Widget _geoRow(String? leftLabel, String? leftValue, String? rightLabel, String? rightValue) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: leftLabel == null ? const SizedBox.shrink() : _geoValue(leftLabel, leftValue ?? ''),
+  Widget _geoIpValue(GeoInfo info) {
+    final t = context.tokens;
+    return Row(
+      children: [
+        Text('IP: ', style: TextStyle(fontSize: 12.5, color: t.faint)),
+        Flexible(
+          child: Text(
+            _revealIp ? info.ip : '••••••••',
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 13, color: t.ink),
           ),
-          Expanded(
-            child: rightLabel == null ? const SizedBox.shrink() : _geoValue(rightLabel, rightValue ?? ''),
+        ),
+        IconButton(
+          key: const ValueKey('probe-ip-eye'),
+          visualDensity: VisualDensity.compact,
+          splashRadius: 14,
+          icon: Icon(
+            _revealIp ? Icons.visibility_off : Icons.visibility,
+            size: 15,
+            color: t.faint,
           ),
-        ],
-      ),
+          onPressed: () => setState(() => _revealIp = !_revealIp),
+        ),
+      ],
     );
   }
 
   Widget _geoValue(String label, String value) {
     final t = context.tokens;
-    return RichText(
-      text: TextSpan(
-        style: TextStyle(fontSize: 12.5, color: t.ink),
-        children: [
-          TextSpan(text: '$label: ', style: TextStyle(color: t.faint)),
-          TextSpan(text: value.isEmpty ? '—' : value),
-        ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: RichText(
+        text: TextSpan(
+          style: TextStyle(fontSize: 12.5, color: t.ink),
+          children: [
+            TextSpan(
+              text: '$label: ',
+              style: TextStyle(color: t.faint),
+            ),
+            TextSpan(text: value.isEmpty ? '—' : value),
+          ],
+        ),
       ),
     );
   }
