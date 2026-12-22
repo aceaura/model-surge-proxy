@@ -58,6 +58,17 @@ Future<void> _pumpShell(
 }
 
 void main() {
+  testWidgets('onboarding omits connection instructions', (tester) async {
+    await _pumpShell(tester, MemorySettingsStore(Settings.empty));
+
+    final removedText = kIsWeb
+        ? '请输入管理密钥登录。同源部署留空服务地址；独立静态站需填写后端地址。'
+        : '首次使用请先填写服务地址与管理密钥。配置完成前仅显示本页。';
+    expect(find.text(removedText), findsNothing);
+    expect(find.text('ModelSurge Proxy 配置中心'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-admin-key')), findsOneWidget);
+  });
+
   group('startup-pinned config', () {
     testWidgets('url and key both pinned skip the sign-in form', (tester) async {
       final store = MemorySettingsStore(Settings.empty);
