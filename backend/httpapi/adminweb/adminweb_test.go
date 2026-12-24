@@ -11,7 +11,7 @@ import (
 
 func TestHandlerServesPlaceholderIndex(t *testing.T) {
 	response := httptest.NewRecorder()
-	Handler("").ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+	Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "管理端静态资源") {
 		t.Fatalf("placeholder index = %d %s", response.Code, response.Body.String())
 	}
@@ -22,7 +22,7 @@ func TestHandlerServesPlaceholderIndex(t *testing.T) {
 
 func TestHandlerFallsBackToIndexForSPARoutes(t *testing.T) {
 	response := httptest.NewRecorder()
-	Handler("").ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/subscriptions/example", nil))
+	Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/subscriptions/example", nil))
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "管理端静态资源") {
 		t.Fatalf("SPA fallback = %d %s", response.Code, response.Body.String())
 	}
@@ -35,7 +35,7 @@ func TestHandlerServesExistingFilesDirectly(t *testing.T) {
 		"main.dart.js": &fstest.MapFile{Data: []byte(script), Mode: fs.FileMode(0o644)},
 	}
 	response := httptest.NewRecorder()
-	newHandler(dist, "").ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/main.dart.js", nil))
+	newHandler(dist).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/main.dart.js", nil))
 	if response.Code != http.StatusOK || response.Body.String() != script {
 		t.Fatalf("existing asset = %d %q", response.Code, response.Body.String())
 	}
@@ -43,7 +43,7 @@ func TestHandlerServesExistingFilesDirectly(t *testing.T) {
 
 func TestHandlerRejectsNonReadMethods(t *testing.T) {
 	response := httptest.NewRecorder()
-	Handler("").ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/", nil))
+	Handler().ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/", nil))
 	if response.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST status = %d, want %d", response.Code, http.StatusMethodNotAllowed)
 	}
@@ -52,25 +52,18 @@ func TestHandlerRejectsNonReadMethods(t *testing.T) {
 	}
 }
 
-func TestEnvJSInjectsStartupPinnedKey(t *testing.T) {
-	response := httptest.NewRecorder()
-	Handler(`sk-"quoted"`).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/env.js", nil))
-	if response.Code != http.StatusOK {
-		t.Fatalf("env.js status = %d", response.Code)
+func TestEnvJSIsServedStatically(t *testing.T) {
+	const script = "window.MSP_CONFIG = { serverUrl: '', adminKey: '' };"
+	dist := fstest.MapFS{
+		"index.html": &fstest.MapFile{Data: []byte("<html>fallback</html>"), Mode: fs.FileMode(0o644)},
+		"env.js":     &fstest.MapFile{Data: []byte(script), Mode: fs.FileMode(0o644)},
 	}
-	body := response.Body.String()
-	if !strings.Contains(body, `adminKey: "sk-\"quoted\""`) {
-		t.Fatalf("env.js body = %q", body)
+	response := httptest.NewRecorder()
+	newHandler(dist).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/env.js", nil))
+	if response.Code != http.StatusOK || response.Body.String() != script {
+		t.Fatalf("env.js = %d %q", response.Code, response.Body.String())
 	}
 	if cache := response.Header().Get("Cache-Control"); cache != "no-store" {
 		t.Fatalf("env.js cache control = %q", cache)
-	}
-}
-
-func TestEnvJSFallsBackToStaticFileWithoutKey(t *testing.T) {
-	response := httptest.NewRecorder()
-	Handler("").ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/env.js", nil))
-	if response.Code != http.StatusOK || strings.Contains(response.Body.String(), "adminKey:") {
-		t.Fatalf("env.js without key = %d %q", response.Code, response.Body.String())
 	}
 }

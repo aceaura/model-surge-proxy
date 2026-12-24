@@ -22,7 +22,7 @@ CGO_ENABLED=0 go build -o model-surge-proxy-backend ./cmd/server
 
 `frontend/` 的 Flutter 管理客户端同时支持 Windows 桌面与 Web。后端镜像构建时自动编译 Web 产物并内嵌，启动后浏览器访问 `http://<主机>:12354/` 即可使用，与 `/admin` API 同域、无需跨域配置。
 
-- **同域登录**：`MSP_ADMIN_KEY` 即启动时写死的密钥，地址又同源已知，按"两者齐备跳过登录"规则，浏览器打开页面**直接进入主界面，无登录页**。注意 `/env.js` 会向任何能打开页面的人返回管理密钥——能访问页面即获得管理权限，仅限内网受信环境。
+- **同域登录**：地址默认同源，登录时仍需输入 `MSP_ADMIN_KEY`；后端内嵌的 `/env.js` 只提供静态内容，绝不向浏览器下发管理密钥。
 - **独立静态站**：在 `frontend/` 执行 `flutter build web --release --pwa-strategy=none`，将 `build/web/` 整目录发布到任意静态服务器（配置 SPA 回退到 `index.html`，并给 `env.js` 配 `Cache-Control: no-store` 防止密钥被缓存）；后端需设置 `MSP_CORS_ORIGINS=https://管理端域名`（逗号分隔白名单，默认关闭），详见 [docs/api.md](docs/api.md)。
 - **启动 env 预置**：静态服务器启动时可由环境变量生成 `env.js`（`window.MSP_CONFIG = { serverUrl: "http://后端地址", adminKey: "管理密钥" }`）。地址未写死则登录页需填地址（同源可留空），密钥未写死则需填密钥，两者都写死则跳过登录界面；写死的字段不在登录页显示。
 - **手填登录**：默认密钥仅内存保存，关闭或刷新页面需重新输入；勾选"记住我"才会写入浏览器 localStorage（明文，公共设备勿用）。Windows 桌面端行为不变：首次填写服务地址与密钥后始终本机持久化。

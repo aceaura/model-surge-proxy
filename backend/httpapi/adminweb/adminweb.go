@@ -3,7 +3,6 @@ package adminweb
 
 import (
 	"embed"
-	"encoding/json"
 	"io/fs"
 	"net/http"
 )
@@ -12,19 +11,15 @@ import (
 var embedded embed.FS
 
 // Handler serves static assets and falls back to index.html for SPA routes.
-// adminKey is the startup-pinned server key: it is injected into /env.js so
-// same-origin visitors skip the sign-in form (address is implicitly same-origin
-// and the key is pinned by MSP_ADMIN_KEY). Anyone able to open the page can
-// read the key back, so this is intended for trusted networks.
-func Handler(adminKey string) http.Handler {
+func Handler() http.Handler {
 	dist, err := fs.Sub(embedded, "dist")
 	if err != nil {
 		panic("adminweb: embedded dist is unavailable: " + err.Error())
 	}
-	return newHandler(dist, adminKey)
+	return newHandler(dist)
 }
 
-func newHandler(dist fs.FS, adminKey string) http.Handler {
+func newHandler(dist fs.FS) http.Handler {
 	files := http.FileServer(http.FS(spaFileSystem{FS: dist}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -32,19 +27,11 @@ func newHandler(dist fs.FS, adminKey string) http.Handler {
 			http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 			return
 		}
-		if r.URL.Path == "/env.js" && adminKey != "" {
-			writeEnvJS(w, adminKey)
-			return
+		if r.URL.Path == "/env.js" {
+			w.Header().Set("Cache-Control", "no-store")
 		}
 		files.ServeHTTP(w, r)
 	})
-}
-
-func writeEnvJS(w http.ResponseWriter, adminKey string) {
-	key, _ := json.Marshal(adminKey)
-	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write([]byte(`window.MSP_CONFIG = { serverUrl: "", adminKey: ` + string(key) + ` };`))
 }
 
 type spaFileSystem struct {

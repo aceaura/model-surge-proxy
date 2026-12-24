@@ -13,8 +13,8 @@ import (
 	"github.com/aceaura/model-surge-proxy/backend/apperr"
 	"github.com/aceaura/model-surge-proxy/backend/egress"
 	"github.com/aceaura/model-surge-proxy/backend/internal/testkit"
-	"github.com/aceaura/model-surge-proxy/backend/probe"
 	"github.com/aceaura/model-surge-proxy/backend/node"
+	"github.com/aceaura/model-surge-proxy/backend/probe"
 	"github.com/aceaura/model-surge-proxy/backend/ringlog"
 	"github.com/aceaura/model-surge-proxy/backend/settings"
 	"github.com/aceaura/model-surge-proxy/backend/subscription"
@@ -122,6 +122,14 @@ func request(t *testing.T, handler http.Handler, method, path, body string, auth
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, req)
 	return response
+}
+
+func TestEnvJSDoesNotExposeAdminKey(t *testing.T) {
+	handler, _, _, _, _ := newTestHandler()
+	response := request(t, handler, http.MethodGet, "/env.js", "", false)
+	if response.Code != http.StatusOK || strings.Contains(response.Body.String(), "management-secret") {
+		t.Fatalf("env.js = %d %s", response.Code, response.Body.String())
+	}
 }
 
 func TestAuthenticationHealthAndRouteErrors(t *testing.T) {

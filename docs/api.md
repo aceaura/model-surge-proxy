@@ -30,7 +30,7 @@ Authorization: Bearer <MSP_ADMIN_KEY>
 
 后端同端口托管 Flutter Web 管理端（`GET /` 及静态资源，未命中路径回退 `index.html`），与 `/admin` API 同域，无需跨域配置。`/admin/` 未命中路由仍返回鉴权 401 或 JSON 404，不受 SPA 回退影响。
 
-`GET /env.js` 返回启动时写死的连接配置（`window.MSP_CONFIG`）：同域部署注入真实 `MSP_ADMIN_KEY`（地址留空表示同源），浏览器打开页面即跳过登录直接进入主界面——任何能访问该路径的人都能读到管理密钥，仅限受信网络。独立静态站自行生成该文件：地址（`serverUrl`）或密钥（`adminKey`）未写死时登录页要求手填对应字段，两者都写死则跳过登录界面。
+后端内嵌管理端中的 `/env.js` 仅作为静态文件返回，不注入 `MSP_ADMIN_KEY`，同域登录仍需手动输入管理密钥。独立静态站可自行生成该文件：地址（`serverUrl`）或密钥（`adminKey`）未写死时登录页要求手填对应字段，两者都由该静态站显式写死时才跳过登录界面。
 
 仅当管理端部署在**独立静态站**（不同源）时才需要 `MSP_CORS_ORIGINS`：命中白名单的 `Origin` 才返回 `Access-Control-Allow-Origin` 与 `Vary: Origin`；预检 `OPTIONS` 直接 204 且不要求鉴权，放行 `Authorization, Content-Type` 头与 GET/POST/PUT/DELETE 方法。白名单外的来源不返回任何 CORS 头，浏览器会自行拦截。origin 必须精确匹配 `scheme://host[:port]`，不允许路径、查询或用户信息。
 
